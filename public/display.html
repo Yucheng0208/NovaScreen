@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>播放端 | NovaScreen 星耀視界</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+<link rel="stylesheet" href="/render.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body.idle { cursor: none; }
+  #stage { position: fixed; inset: 0; }
+  .slide { will-change: opacity, transform; }
+  #hint {
+    position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%);
+    background: rgba(0,0,0,.65); color: #fff; padding: .8em 1.4em; border-radius: 999px;
+    font: 500 18px/1.4 "PingFang TC", "Microsoft JhengHei", sans-serif;
+    transition: opacity .6s; z-index: 10; pointer-events: none;
+  }
+  #offline {
+    position: fixed; right: 10px; bottom: 10px; width: 10px; height: 10px; border-radius: 50%;
+    background: #f59e0b; opacity: 0; transition: opacity .5s; z-index: 10;
+  }
+  body.is-offline #offline { opacity: .7; }
+</style>
+</head>
+<body>
+<div id="stage" class="stage"></div>
+<div id="hint">點一下畫面（或按 F）進入全螢幕</div>
+<div id="offline" title="連不到主機，正在播放最後一次的內容"></div>
+<script src="/i18n.js"></script>
+<script src="/render.js"></script>
+<script>
+(() => {
+  const { renderSlide, fitText, buildPlaylist, isVideo, mediaOf } = window.Signage;
+  const stage = document.getElementById('stage');
+  const hint = document.getElementById('hint');
+  const LS_KEY = 'signage-state';
+
+  let state = null, playlist = [], idx = -1, cur = null, timer = null;
+  const blobs = new Map(); // 圖片網址 → 本機記憶體中的 blob 網址（主機斷線也能播）
+
+  // ---------- 資料 ----------
+  function lsGet() { try { return JSON.parse(localStorage.getItem(LS_KEY)); } catch { return null; } }
+  function lsSet(s) { try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch {} }
+
+  async function fetchState() {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 4000);
+    try {
+      const r = await fetch('/api/state?v=' + (state ? state.version : 0), { cache: 'no-store', signal: ctl.signal });
+      if (!r.ok) throw new Error(r.status);
+      document.body.classList.remove('is-offline');
+      return await r.json();
+    } catch {
+      document.body.classList.add('is-offline');
+      return null;
+    } finally { clearTimeout(t); }
+  }
+
+  // ---------- 本機檔案快取（IndexedDB，存在大屏這台電腦的瀏覽器裡） ----------
+  const idb = (() => {
+    let dbp;
+    const open = () => (dbp ||= new Promise((ok, fail) => {
+      const rq = indexedDB.open('signage-media', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('files');
+      rq.onsuccess = () => ok(rq.result); rq.onerror = () => fail(rq.error);
+    }));
+    const tx = async (mode, fn) => { const db = await open(); return new Promise((ok, fail) => {
+      const t = db.transaction('files', mode); const r = fn(t.objectStore('files'));
+      t.oncomplete = () => ok(r && r.result); t.onerror = () => fail(t.error); }); };
+    return {
+      get: (k) => tx('readonly', (s) => s.get(k)).catch(() => null),
+      put: (k, v) => tx('readwrite', (s) => s.put(v, k)).catch(() => {}),
+      keys: () => tx('readonly', (s) => s.getAllKeys()).catch(() => []),
+      del: (k) => tx('readwrite', (s) => s.delete(k)).catch(() => {}),
+    };
+  })();
+
+  // 發佈後把所有圖片 / 影片下載到本機；之後換頁、斷線、重新整理都不再依賴網路
+  async function cacheImages(st) {
+    const urls = new Set(st.slides.flatMap(mediaOf).concat((st.settings.widgets || []).map((w) => w.logo).filter(Boolean)));
+    await Promise.all([...urls].map(async (u) => {
+      if (blobs.has(u)) return;
+      let blob = await idb.get(u);
+      if (!blob) {
+        try {
+          const r = await fetch(u);
+          if (r.ok) { blob = await r.blob(); idb.put(u, blob); }
+        } catch {}
+      }
+      if (blob) blobs.set(u, URL.createObjectURL(blob) + '#' + u.split('/').pop());
+    }));
+    for (const [u, b] of blobs) if (!urls.has(u)) { URL.revokeObjectURL(b.split('#')[0]); blobs.delete(u); }
+    for (const k of await idb.keys()) if (!urls.has(k)) idb.del(k);
+  }
+
+  function localize(s) {
+    const o = { ...s };
+    if (s.note) o.note = I18N.t(s.note);
+    if (s.images && s.images.length) o.images = s.images.map((u) => blobs.get(u) || u);
+    const loc = (h) => h && h.replace(/\/uploads\/[a-f0-9]{16,}\.(?:png|jpg|gif|webp)/g, (u) => (blobs.get(u) || u).split('#')[0]);
+    if (s.html) o.html = loc(s.html);
+    if (s.els) o.els = s.els.map((e) => ({ ...e, src: e.src ? (blobs.get(e.src) || e.src).split('#')[0] : e.src, html: loc(e.html) }));
+    return o;
+  }
+
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+
+  // 套用輪播大小
+  function applySize(S) {
+    if (S.sizeMode === 'custom') {
+      Object.assign(stage.style, { inset: 'auto', left: S.outX + 'px', top: S.outY + 'px', width: S.outW + 'px', height: S.outH + 'px' });
+    } else stage.removeAttribute('style');
+  }
+
+  // ---------- 畫面資訊與天氣 ----------
+  const layer = document.createElement('div');
+  let weather = (() => { try { return JSON.parse(localStorage.getItem('signage-weather')) || {}; } catch { return {}; } })();
+  async function updateWeather() {
+    if (!state) return;
+    const spots = [...new Set((state.settings.widgets || []).filter((w) => w.type === 'weather' && w.enabled !== false).map((w) => `${w.lat},${w.lon}`))];
+    for (const k of spots) {
+      const [lat, lon] = k.split(',');
+      try {
+        const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&timezone=auto`, { signal: AbortSignal.timeout(8000) });
+        const j = await r.json();
+        weather[k] = { temp: j.current.temperature_2m, code: j.current.weather_code, at: Date.now() };
+      } catch {}
+    }
+    // 超過 3 小時的天氣資料就不顯示，避免顯示過時資訊
+    for (const k of Object.keys(weather)) if (Date.now() - weather[k].at > 3 * 3600e3) delete weather[k];
+    try { localStorage.setItem('signage-weather', JSON.stringify(weather)); } catch {}
+    drawWidgets();
+  }
+  function drawWidgets() {
+    if (!state) return;
+    const S = { ...state.settings, widgets: (state.settings.widgets || []).map((w) => (w.logo ? { ...w, logo: (blobs.get(w.logo) || w.logo).split('#')[0] } : w)) };
+    Signage.renderWidgets(layer, S, weather);
+    if (!layer.isConnected) stage.appendChild(layer);
+  }
+  setInterval(updateWeather, 20 * 60e3);
+
+  async function apply(st) {
+    I18N.setLang(st.settings.lang, false);
+    await cacheImages(st);
+    state = st;
+    applySize(st.settings);
+    drawWidgets();
+    updateWeather();
+    playlist = buildPlaylist(st);
+    if (st.settings.shuffle) shuffle(playlist);
+    idx = -1;
+    next();
+  }
+
+  // ---------- 播放 ----------
+  const EFFECTS = {
+    fade:  { in: { opacity: 0 },                          out: { opacity: 0 } },
+    slide: { in: { transform: 'translateX(100%)' },       out: { transform: 'translateX(-100%)' } },
+    zoom:  { in: { opacity: 0, transform: 'scale(1.08)' }, out: { opacity: 0, transform: 'scale(.96)' } },
+    wipe:  { in: { clipPath: 'inset(0 100% 0 0)' },        out: { opacity: 1 } },
+    blur:  { in: { opacity: 0, filter: 'blur(24px)', transform: 'scale(1.04)' }, out: { opacity: 0, filter: 'blur(24px)' } },
+    flip:  { in: { opacity: 0, transform: 'perspective(1600px) rotateY(70deg)' }, out: { opacity: 0, transform: 'perspective(1600px) rotateY(-70deg)' } },
+    rise:  { in: { transform: 'translateY(100%)' },       out: { opacity: 0, transform: 'translateY(-12%) scale(.96)' } },
+    none:  { in: {}, out: {} },
+  };
+  const RANDOM_POOL = ['fade', 'slide', 'zoom', 'wipe', 'blur', 'flip', 'rise'];
+
+  function show(s) {
+    const S = state.settings;
+    const name = S.effect === 'random' ? RANDOM_POOL[Math.floor(Math.random() * RANDOM_POOL.length)] : S.effect;
+    const eff = EFFECTS[name] || EFFECTS.fade;
+    const dur = S.effect === 'none' ? 0 : (S.transition ?? 0.8);
+    const el = renderSlide(localize(s));
+    // 圖片緩慢推移（Ken Burns）：隨機方向
+    if (S.kenburns && (s.type === 'image' || s.type === 'grid')) {
+      el.classList.add('kb');
+      const dx = (Math.random() * 6 - 3).toFixed(1), dy = (Math.random() * 6 - 3).toFixed(1);
+      el.style.setProperty('--kb-x', dx + '%'); el.style.setProperty('--kb-y', dy + '%');
+      el.style.setProperty('--kb-dur', ((s.duration || S.interval || 8) + 2) + 's');
+    }
+    Object.assign(el.style, eff.in);
+    stage.appendChild(el);
+    fitText(el);
+    const old = cur; cur = el;
+    void el.offsetWidth; // 讓瀏覽器先套用起始樣式
+    const ease = 'cubic-bezier(.4,0,.2,1)';
+    const tr = ['opacity', 'transform', 'filter', 'clip-path'].map((p) => `${p} ${dur}s ${ease}`).join(', ');
+    el.style.transition = tr;
+    Object.assign(el.style, { opacity: 1, transform: 'none', filter: 'none', clipPath: 'inset(0 0 0 0)' });
+    el.style.zIndex = 2; if (old) old.style.zIndex = 1;
+    if (old) {
+      old.style.transition = tr;
+      Object.assign(old.style, eff.out);
+      setTimeout(() => old.remove(), dur * 1000 + 100);
+    }
+  }
+
+  function next(step = 1) {
+    clearTimeout(timer);
+    if (!state || !playlist.length) return;
+    const single = playlist.length === 1 && cur && idx === 0;
+    idx = (idx + step + playlist.length) % playlist.length;
+    // 離線時跳過網頁頁面（連不到外部網路）
+    for (let n = 0; n < playlist.length && playlist[idx].type === 'web' && document.body.classList.contains('is-offline'); n++)
+      idx = (idx + (step || 1) + playlist.length) % playlist.length;
+    if (idx === 0 && step > 0 && state.settings.shuffle && playlist.length > 2) shuffle(playlist);
+    const s = playlist[idx];
+    if (!single) show(s);
+    layer.classList.toggle('no-ticker', !!s.noTicker); // 這一頁不顯示跑馬燈
+    // 單一影片頁且沒設秒數：播完才換下一頁
+    const v = cur && cur.querySelector('video');
+    if (v && s.type === 'image' && !s.duration && playlist.length > 1) {
+      v.loop = false;
+      v.addEventListener('ended', () => next(), { once: true });
+      v.addEventListener('error', () => next(), { once: true });
+      timer = setTimeout(next, 30 * 60e3); // 保險：最多 30 分鐘
+      return;
+    }
+    timer = setTimeout(next, (s.duration || state.settings.interval || 8) * 1000);
+  }
+
+  async function poll() {
+    const st = await fetchState();
+    if (st && (!state || st.version !== state.version)) { lsSet(st); await apply(st); }
+  }
+
+  // ---------- 全螢幕 / 操作 ----------
+  function fullscreen() {
+    const d = document.documentElement;
+    if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen().catch(() => {});
+  }
+  document.addEventListener('click', fullscreen);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'f' || e.key === 'F') fullscreen();
+    if (e.key === 'ArrowRight') next(1);
+    if (e.key === 'ArrowLeft') next(-1);
+  });
+  document.addEventListener('fullscreenchange', () => { hint.style.opacity = document.fullscreenElement ? 0 : 1; });
+  setTimeout(() => (hint.style.opacity = 0), 6000);
+
+  let idleT;
+  function wake() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 2500); }
+  document.addEventListener('mousemove', wake); wake();
+
+  window.addEventListener('resize', () => cur && fitText(cur));
+
+  // 螢幕不休眠（僅支援的瀏覽器 / 環境）
+  async function keepAwake() { try { await navigator.wakeLock?.request('screen'); } catch {} }
+  keepAwake();
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && keepAwake());
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+  // ---------- 啟動 ----------
+  // 開機先顯示彩條測試圖，同時在背景連線、載入圖片
+  function bootCard(note) {
+    const cached = lsGet();
+    I18N.setLang(cached?.settings?.lang, false);
+    const el = renderSlide({ type: 'testcard', title: cached?.settings?.screenName, note: I18N.t(note) });
+    stage.replaceChildren(el); cur = el;
+  }
+  (async () => {
+    const cached = lsGet();
+    const bootSec = cached?.settings?.bootTest ?? 5;
+    const started = Date.now();
+    bootCard('啟動中…');
+    const fresh = await fetchState();
+    const st = fresh || cached;
+    if (st) {
+      if (fresh) lsSet(fresh);
+      await cacheImages(st);
+      const wait = (st.settings.bootTest ?? bootSec) * 1000 - (Date.now() - started);
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      await apply(st);
+    } else {
+      bootCard('連線中…（找不到主機，將自動重試）');
+    }
+    setInterval(poll, 5000);
+  })();
+})();
+</script>
+</body>
+</html>

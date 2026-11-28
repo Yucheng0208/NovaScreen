@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="ring" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#22e5ff"/>
+      <stop offset=".5" stop-color="#4f7bff"/>
+      <stop offset="1" stop-color="#c04dff"/>
+    </linearGradient>
+    <linearGradient id="ring2" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b44dff"/>
+      <stop offset=".55" stop-color="#7a4dff"/>
+      <stop offset="1" stop-color="#2ad4ff"/>
+    </linearGradient>
+    <linearGradient id="sl1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff3fb4"/><stop offset="1" stop-color="#a020f0"/></linearGradient>
+    <linearGradient id="sl2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1ec8ff"/><stop offset="1" stop-color="#8a3dff"/></linearGradient>
+    <linearGradient id="sr1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd21a"/><stop offset="1" stop-color="#ff3d6e"/></linearGradient>
+    <linearGradient id="sr2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b6ff2a"/><stop offset="1" stop-color="#18c46a"/></linearGradient>
+    <radialGradient id="glass" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#9aa3b5" stop-opacity=".55"/><stop offset="1" stop-color="#3a4050" stop-opacity=".1"/></radialGradient>
+    <linearGradient id="halo" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22e5ff"/><stop offset="1" stop-color="#9a4dff"/></linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <clipPath id="tv"><rect x="170" y="186" width="172" height="128" rx="8"/></clipPath>
+  </defs>
+
+  <rect width="512" height="512" rx="96" fill="#000"/>
+
+  <!-- 準星與格線 -->
+  <g stroke="#fff" stroke-opacity=".9" stroke-width="3" fill="none">
+    <circle cx="256" cy="256" r="152" stroke-opacity=".85"/>
+    <path d="M256 84v42M256 386v42M54 256h28M430 256h28" stroke-width="3.5"/>
+    <path d="M132 132h22M132 132v18M380 380h-22M380 380v-18" stroke-width="3.5"/>
+  </g>
+  <g stroke="#fff" stroke-opacity=".14" stroke-width="1.5">
+    <path d="M150 170h212M140 210h232M140 300h232M150 342h212M196 110v292M316 110v292"/>
+  </g>
+  <circle cx="256" cy="256" r="104" fill="url(#glass)"/>
+
+  <!-- 兩側螢幕 -->
+  <g stroke="#cfd6e6" stroke-opacity=".75" stroke-width="3">
+    <rect x="80" y="206" width="56" height="92" rx="9" fill="url(#sl1)"/>
+    <rect x="114" y="196" width="66" height="110" rx="10" fill="url(#sl2)"/>
+    <rect x="376" y="206" width="56" height="92" rx="9" fill="url(#sr2)"/>
+    <rect x="332" y="196" width="66" height="110" rx="10" fill="url(#sr1)"/>
+  </g>
+
+  <!-- 光環 -->
+  <ellipse cx="256" cy="304" rx="182" ry="22" fill="none" stroke="url(#halo)" stroke-width="7" filter="url(#glow)" opacity=".95"/>
+
+  <!-- 中央電視：彩條 -->
+  <rect x="160" y="176" width="192" height="148" rx="16" fill="#0a0a12" stroke="#fff" stroke-width="7"/>
+  <g clip-path="url(#tv)">
+    <rect x="170" y="186" width="29" height="82" fill="#ffd400"/>
+    <rect x="199" y="186" width="29" height="82" fill="#22d8ff"/>
+    <rect x="228" y="186" width="29" height="82" fill="#22d43a"/>
+    <rect x="257" y="186" width="29" height="82" fill="#d21bff"/>
+    <rect x="286" y="186" width="28" height="82" fill="#ff1010"/>
+    <rect x="314" y="186" width="28" height="82" fill="#1238ff"/>
+    <g>
+      <rect x="170" y="268" width="22" height="14" fill="#d8d8d8"/><rect x="192" y="268" width="22" height="14" fill="#c2c2c2"/>
+      <rect x="214" y="268" width="22" height="14" fill="#a9a9a9"/><rect x="236" y="268" width="22" height="14" fill="#8f8f8f"/>
+      <rect x="258" y="268" width="22" height="14" fill="#727272"/><rect x="280" y="268" width="22" height="14" fill="#555"/>
+      <rect x="302" y="268" width="22" height="14" fill="#333"/><rect x="324" y="268" width="18" height="14" fill="#111"/>
+    </g>
+    <rect x="170" y="282" width="172" height="32" fill="#fff"/>
+    <g fill="#111">
+      <path d="M174 284h2v28h-2zM180 284h2v28h-2zM186 284h3v28h-3zM193 284h2v28h-2zM199 284h3v28h-3zM206 284h2v28h-2z"/>
+      <rect x="216" y="284" width="14" height="14"/><rect x="230" y="298" width="14" height="14"/><rect x="244" y="284" width="14" height="14"/>
+      <rect x="258" y="298" width="14" height="14"/><rect x="272" y="284" width="14" height="14"/>
+      <path d="M292 284h2v28h-2zM298 284h3v28h-3zM305 284h2v28h-2zM311 284h3v28h-3zM318 284h2v28h-2zM324 284h3v28h-3zM331 284h2v28h-2zM336 284h3v28h-3z"/>
+    </g>
+  </g>
+  <path d="M256 176v148" stroke="#fff" stroke-opacity=".25" stroke-width="2"/>
+
+  <!-- 循環箭頭 -->
+  <g fill="none" stroke-linecap="round" filter="url(#glow)">
+    <path d="M70 300 A192 192 0 0 1 392 112" stroke="url(#ring)" stroke-width="20"/>
+    <path d="M442 212 A192 192 0 0 1 120 400" stroke="url(#ring2)" stroke-width="20"/>
+  </g>
+  <path d="M376 78 L428 150 L344 146 Z" fill="#b44dff" filter="url(#glow)"/>
+  <path d="M136 434 L84 362 L168 366 Z" fill="#2ad4ff" filter="url(#glow)"/>
+</svg>

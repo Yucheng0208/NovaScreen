@@ -1,0 +1,14 @@
+{
+  "name": "novascreen",
+  "version": "1.0.0",
+  "description": "NovaScreen 星耀視界 — LAN digital signage with offline playback and a web publishing console",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "GPL-3.0-only",
+  "private": true
+}

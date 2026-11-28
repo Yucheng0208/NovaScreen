@@ -1,0 +1,7 @@
+# 執行資料（素材、帳號、草稿）— 不要上傳
+data/
+# 系統 / 編輯器
+.DS_Store
+Thumbs.db
+node_modules/
+*.log

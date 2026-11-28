@@ -1,0 +1,1727 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>發佈後台 | NovaScreen 星耀視界</title>
+<link rel="icon" href="/logo.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b0b14">
+<script>
+  // 先套用外觀設定，避免畫面閃一下
+  try {
+    const t = localStorage.getItem('signage-theme'), a = localStorage.getItem('signage-accent');
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    if (a && a !== 'nova') document.documentElement.dataset.accent = a;
+  } catch {}
+</script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+<link rel="stylesheet" href="/render.css">
+<style>
+  :root {
+    --bg: #f3f4f7; --surface: #ffffff; --surface-2: #f8f9fb; --field: #ffffff;
+    --ink: #151923; --muted: #687083; --line: #e4e7ec; --line-strong: #cdd2da;
+    --accent: #6d4aff; --accent-soft: #f0ecff; --accent-ink: #fff;
+    --ok: #12805c; --ok-soft: #e7f6ef; --err: #c0262d; --err-soft: #fdecec; --warn: #b7791f;
+    --bar: #0b0b14; --bar-ink: #e9ecf2; --bar-muted: #9aa3b5;
+    --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+    --shadow-lg: 0 8px 24px rgba(16,24,40,.08);
+    --r: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1117; --surface: #171b24; --surface-2: #1d2230; --field: #11151d;
+      --ink: #e8ebf1; --muted: #98a0b3; --line: #2a3040; --line-strong: #3a4257;
+      --accent: #a08bff; --accent-soft: #2a2350; --accent-ink: #0e1117;
+      --ok: #4cc79a; --ok-soft: #143326; --err: #ff7b80; --err-soft: #3a1c20;
+      --bar: #0a0d13; --shadow: none; --shadow-lg: 0 8px 24px rgba(0,0,0,.4);
+    }
+  }
+  :root[data-theme="dark"] {
+      --bg: #0e1117; --surface: #171b24; --surface-2: #1d2230; --field: #11151d;
+      --ink: #e8ebf1; --muted: #98a0b3; --line: #2a3040; --line-strong: #3a4257;
+      --accent: #a08bff; --accent-soft: #2a2350; --accent-ink: #0e1117;
+      --ok: #4cc79a; --ok-soft: #143326; --err: #ff7b80; --err-soft: #3a1c20;
+      --bar: #0a0d13; --shadow: none; --shadow-lg: 0 8px 24px rgba(0,0,0,.4);
+  }
+  :root { --grad: linear-gradient(90deg, #1fb8e6, #7a5cff 60%, #c44dff); }
+
+  /* 配色：預設 Nova 紫；data-accent 切換（淺色 / 深色各一組） */
+  :root[data-accent="ocean"]   { --accent: #1c7ed6; --accent-soft: #e7f1fc; --grad: linear-gradient(90deg, #22c3ee, #1c7ed6); }
+  :root[data-accent="emerald"] { --accent: #0f9d6b; --accent-soft: #e3f6ee; --grad: linear-gradient(90deg, #3ddc97, #0f9d6b); }
+  :root[data-accent="sunset"]  { --accent: #e8590c; --accent-soft: #fff0e6; --grad: linear-gradient(90deg, #ffb020, #e8590c 60%, #e03170); }
+  :root[data-accent="rose"]    { --accent: #d6336c; --accent-soft: #fdebf1; --grad: linear-gradient(90deg, #ff7eb3, #d6336c); }
+  :root[data-theme="dark"][data-accent="ocean"]   { --accent: #4dabf7; --accent-soft: #15304a; }
+  :root[data-theme="dark"][data-accent="emerald"] { --accent: #38d9a9; --accent-soft: #123a2e; }
+  :root[data-theme="dark"][data-accent="sunset"]  { --accent: #ff922b; --accent-soft: #3d2512; }
+  :root[data-theme="dark"][data-accent="rose"]    { --accent: #f783ac; --accent-soft: #3d1a28; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"])[data-accent="ocean"]   { --accent: #4dabf7; --accent-soft: #15304a; }
+    :root:not([data-theme="light"])[data-accent="emerald"] { --accent: #38d9a9; --accent-soft: #123a2e; }
+    :root:not([data-theme="light"])[data-accent="sunset"]  { --accent: #ff922b; --accent-soft: #3d2512; }
+    :root:not([data-theme="light"])[data-accent="rose"]    { --accent: #f783ac; --accent-soft: #3d1a28; }
+  }
+  :root[data-theme="dark"] .tag { filter: saturate(.8) brightness(.9); }
+  :root[data-theme="dark"] .warnbar { background: #3a2a12; color: #ffd8a8; border-color: #6b4a1a; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  :root[data-theme="light"] { color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; } }
+
+  /* 外觀選單 */
+  .appear { position: relative; }
+  .appear-btn { border: 0; background: rgba(255,255,255,.08); color: var(--bar-ink); border-radius: 999px; width: 34px; height: 32px; padding: 0; display: grid; place-items: center; }
+  .appear-btn:hover { background: rgba(255,255,255,.16); }
+  .appear-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 70; width: 250px; padding: 14px; display: grid; gap: 12px;
+    background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-lg); animation: pop .18s ease; }
+  .appear-pop[hidden] { display: none; }
+  .appear-pop h4 { margin: 0; font-size: 12px; color: var(--muted); font-weight: 700; letter-spacing: .04em; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--surface-2); border-radius: 10px; }
+  .seg button { border: 0; background: transparent; padding: 7px 4px; font-size: 12.5px; border-radius: 7px; display: grid; gap: 3px; justify-items: center; color: var(--muted); }
+  .seg button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); font-weight: 700; }
+  .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+  .swatch { width: 34px; height: 34px; border-radius: 50%; padding: 0; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); position: relative; }
+  .swatch.on { box-shadow: 0 0 0 2px var(--ink); }
+  .swatch.on::after { content: '\f00c'; font: 900 12px "Font Awesome 6 Free"; color: #fff; position: absolute; inset: 0; display: grid; place-items: center; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif; }
+
+  /* ---------- 頂部列 ---------- */
+  header { position: sticky; top: 0; z-index: 20; background: var(--bar); color: var(--bar-ink); }
+  .bar { max-width: 1280px; margin: 0 auto; display: flex; align-items: center; gap: 10px 18px; padding: 12px 20px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: .02em; }
+  .brand .logo { position: relative; width: 34px; height: 34px; border-radius: 9px; display: grid; grid-template-columns: repeat(3, 1fr); overflow: hidden; flex: none; }
+  .brand .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; background: #000; }
+  .bname { display: inline-flex; align-items: baseline; gap: 6px; font-weight: 800; letter-spacing: .01em;
+    background: linear-gradient(90deg, #35e0ff, #8f7bff 55%, #e15bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .bname em { font-style: normal; font-weight: 700; font-size: .88em; }
+  .brand .logo i:nth-of-type(1) { background: #f5c542; } .brand .logo i:nth-of-type(2) { background: #3fc1c9; } .brand .logo i:nth-of-type(3) { background: #e8505b; }
+  .brand small { font-weight: 400; color: var(--bar-muted); font-size: 13px; margin-left: 2px; }
+  .bar .urls { color: var(--bar-muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+  .bar .urls a { color: var(--bar-ink); font-weight: 600; text-decoration: none; border-bottom: 1px dashed var(--bar-muted); }
+  .bar .sp { flex: 1; }
+  #status { font-size: 13px; color: var(--bar-muted); padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.06); }
+  #status.ok { color: #6ee7b7; } #status.err { color: #fca5a5; background: rgba(239,68,68,.15); }
+  #publish { margin-left: auto; padding: 9px 18px; border-radius: 10px; font-weight: 700; border: 0; background: var(--grad); color: #fff; box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 40%, transparent); }
+  #publish:disabled { background: rgba(255,255,255,.1); color: var(--bar-muted); box-shadow: none; cursor: default; }
+  .tabs { max-width: 1280px; margin: 0 auto; display: flex; gap: 4px; padding: 0 14px; overflow-x: auto; scrollbar-width: none; }
+  .tabs button { background: none; border: 0; color: var(--bar-muted); padding: 10px 14px; border-radius: 0; border-bottom: 2px solid transparent; font-weight: 600; white-space: nowrap; }
+  .tabs button:hover { color: var(--bar-ink); border-color: transparent; }
+  .tabs button i { margin-right: 4px; opacity: .85; }
+  .tabs button.on { color: #fff; border-image: linear-gradient(90deg, #35e0ff, #b15bff) 1; }
+
+  /* ---------- 版面 ---------- */
+  main { max-width: 1280px; margin: 0 auto; padding: 22px 20px 90px; display: grid; gap: 20px; }
+  [data-pane][hidden] { display: none; }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; box-shadow: var(--shadow); }
+  section > h2, .h2 { margin: 0 0 4px; font-size: 16px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
+  .sub { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--muted); font-weight: 600; min-width: 0; }
+  .field.grow { flex: 1 1 240px; }
+  input[type=text], input[type=password], input[type=number], textarea, select {
+    font: inherit; font-weight: 400; color: var(--ink); background: var(--field); border: 1px solid var(--line-strong); border-radius: 9px; padding: 8px 11px; min-width: 0; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  input[type=number] { width: 96px; }
+  textarea { width: 100%; resize: vertical; }
+  input[type=range] { accent-color: var(--accent); width: 130px; }
+  input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+  input[type=color] { width: 42px; height: 38px; padding: 3px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--field); cursor: pointer; }
+  button { font: inherit; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); border-radius: 9px; padding: 8px 13px; cursor: pointer; transition: border-color .15s, background .15s; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.danger { color: var(--err); } button.danger:hover { border-color: var(--err); background: var(--err-soft); }
+  button.small { padding: 4px 9px; font-size: 13px; border-radius: 7px; }
+  .colors { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .colors .c { position: relative; }
+  .colors .c button { position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; padding: 0; border-radius: 50%; font-size: 11px; line-height: 1; }
+  .note { font-size: 13px; color: var(--muted); margin: 8px 0 0; font-weight: 400; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 16px; border: 1px dashed var(--line-strong); border-radius: 12px; grid-column: 1 / -1; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .group + .group { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line); }
+
+  /* ---------- 新增內容 ---------- */
+  .tiles { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile { display: grid; justify-items: center; align-content: center; gap: 8px; text-align: center; min-height: 132px; padding: 20px 14px;
+    border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+  .tile > div { display: grid; gap: 2px; }
+  .tile:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .tile .ic { flex: none; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; color: #fff; }
+  .tile .ic i { font-size: 22px; }
+  .tile b { display: block; font-size: 16px; } .tile span { font-size: 12.5px; color: var(--muted); }
+  .drop { margin-top: 14px; border: 2px dashed var(--line-strong); border-radius: 12px; padding: 18px; text-align: center; color: var(--muted); transition: .15s; }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+  .drop .big { font-size: 15px; color: var(--ink); font-weight: 600; }
+  .drop .fmt { font-size: 12.5px; margin-top: 4px; }
+  .drop .opts { justify-content: center; margin-top: 12px; align-items: center; font-size: 14px; color: var(--ink); }
+  .urlrow { display: flex; gap: 8px; margin-top: 12px; }
+  .urlrow input { flex: 1; }
+
+  /* ---------- 清單卡片 ---------- */
+  #list { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); }
+  .card { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--surface); display: flex; flex-direction: column; box-shadow: var(--shadow); transition: box-shadow .2s; }
+  .card:hover { box-shadow: var(--shadow-lg); }
+  .card.off { opacity: .5; }
+  .card .stage { width: 100%; }
+  .card .body { padding: 14px; display: grid; gap: 12px; border-top: 1px solid var(--line); }
+  .card .top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .card .top .sp { flex: 1; }
+  .tag { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+  .tag.t-text { background: #fdecef; color: #b4234a; } .tag.t-image { background: #e8f3ff; color: #1d5fb8; }
+  .tag.t-grid { background: #eaf7ef; color: #177245; } .tag.t-web { background: #f3edff; color: #6b3fc4; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tag { filter: saturate(.8) brightness(.9); } }
+  .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .pv { position: relative; background: #000; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .thumbs .t { position: relative; width: 72px; height: 46px; border-radius: 7px; overflow: hidden; background: #000; box-shadow: 0 0 0 1px var(--line); }
+  .thumbs img, .thumbs video { width: 100%; height: 100%; object-fit: cover; }
+  .thumbs .tw { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+  .thumbs .tctl { display: flex; gap: 2px; align-items: center; }
+  .thumbs .tctl .bigtag { font-size: 11.5px; width: 46px; text-align: center; color: var(--muted); font-weight: 400; }
+  .thumbs .t button { position: absolute; top: 3px; right: 3px; padding: 0 5px; font-size: 11px; line-height: 16px; border-radius: 5px; background: rgba(0,0,0,.6); color: #fff; border: 0; }
+
+
+  .warnbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: 12px;
+    background: #fff4e5; color: #8a4b00; border: 1px solid #f5c98b; animation: rise .4s ease both; }
+  .warnbar > i { font-size: 18px; } .warnbar span { flex: 1 1 240px; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .warnbar { background: #3a2a12; color: #ffd8a8; border-color: #6b4a1a; } }
+  /* ---------- 密碼欄位 / 帳號 ---------- */
+  .pw { position: relative; display: flex; align-items: center; width: 100%; }
+  .pw .pw-ic { position: absolute; left: 13px; color: var(--muted); font-size: 14px; pointer-events: none; }
+  .pw .pw-in { width: 100%; padding: 11px 44px 11px 38px; font-size: 15px; border-radius: 11px; transition: border-color .15s, box-shadow .15s; }
+  .pw .pw-eye { position: absolute; right: 5px; width: 34px; height: 34px; padding: 0; border: 0; background: transparent; color: var(--muted); border-radius: 8px; display: grid; place-items: center; }
+  .pw .pw-eye:hover { background: var(--surface-2); color: var(--ink); }
+  .pw-strength { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-weight: 400; }
+  .pw-meter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 120px; }
+  .pw-meter i { height: 5px; border-radius: 3px; background: var(--line); transition: background .25s; }
+  .pw-meter[data-lv="0"] i:nth-child(1) { background: var(--err); }
+  .pw-meter[data-lv="1"] i:nth-child(1) { background: #f08c00; }
+  .pw-meter[data-lv="2"] i:nth-child(-n+2) { background: #fab005; }
+  .pw-meter[data-lv="3"] i { background: var(--ok); }
+  .pw-mtxt { font-size: 12px; color: var(--muted); }
+  .acards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); align-items: start; }
+  .acard { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+  .acard h3 { margin: 0; font-size: 15px; display: flex; gap: 6px; align-items: center; }
+  .acard .field { font-size: 13px; }
+  .acard > button.primary { justify-self: start; padding: 10px 18px; }
+  .ahead { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .ahead .sp, .urow .sp { flex: 1; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; flex: none;
+    background: linear-gradient(135deg, #22c3ee, #7a5cff 60%, #c44dff); }
+  .avatar.sm { width: 30px; height: 30px; font-size: 13px; }
+  .fmsg { margin: 0; font-size: 13.5px; min-height: 0; }
+  .fmsg:empty { display: none; }
+  .fmsg.err { color: var(--err); } .fmsg.ok { color: var(--ok); }
+  .fmsg:not(:empty) { animation: pop .25s ease; }
+  .ulist { display: grid; gap: 6px; }
+  .urow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+  .urow.me { border-color: var(--accent); }
+  .urow .uname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .uadd { display: grid; gap: 8px; grid-template-columns: 1fr auto; }
+  .chip.warn { background: #fff1db; color: #a15c00; }
+  :root[data-theme="dark"] .chip.warn { background: #3a2a12; color: #ffc078; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip.warn { background: #3a2a12; color: #ffc078; } }
+  .lstep { justify-self: center; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 22px;
+    color: var(--accent); background: var(--accent-soft); animation: pop .4s ease; }
+  .linkbtn { border: 0; background: none; color: var(--muted); font-size: 13.5px; padding: 4px; justify-self: center; }
+  .linkbtn:hover { color: var(--accent); }
+  @media (max-width: 640px) { .uadd { grid-template-columns: 1fr; } .acard > button.primary { justify-self: stretch; } }
+  .userchip { border: 0; background: rgba(255,255,255,.08); color: var(--bar-ink); border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 600; }
+  .userchip:hover { background: rgba(255,255,255,.16); }
+  button.loading { position: relative; color: transparent !important; pointer-events: none; }
+  button.loading::before { content: ''; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.5); border-top-color: #fff; animation: spin .7s linear infinite; }
+  button:not(.primary).loading::before { border-color: var(--line-strong); border-top-color: var(--accent); }
+  button:disabled { cursor: default; }
+
+  /* 登入卡片 */
+  .login { background: radial-gradient(1200px 600px at 20% 0%, rgba(53,224,255,.16), transparent 60%), radial-gradient(900px 600px at 100% 100%, rgba(196,77,255,.18), transparent 60%), var(--bg); }
+  .login.out { animation: fadeOut .28s ease forwards; }
+  .lcard { animation: rise .45s cubic-bezier(.2,.8,.2,1); gap: 14px; padding: 32px 28px; text-align: left; }
+  .lcard h2, .lcard > .sub { text-align: center; }
+  .lcard.shake { animation: shake .4s ease; }
+  .lbrand { display: grid; justify-items: center; gap: 10px; font-size: 20px; }
+  .logo.big { position: relative; width: 72px; height: 72px; border-radius: 18px; display: grid; grid-template-columns: repeat(3, 1fr); overflow: hidden;
+    box-shadow: 0 10px 30px rgba(122,92,255,.35); animation: float 4s ease-in-out infinite; }
+  .logo.big img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; background: #000; }
+  .logo.big i:nth-of-type(1) { background: #f5c542; } .logo.big i:nth-of-type(2) { background: #3fc1c9; } .logo.big i:nth-of-type(3) { background: #e8505b; }
+  .lcard .pw-strength { margin-top: -6px; }
+
+  /* ---------- 動畫 ---------- */
+  @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes fadeOut { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  @keyframes shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes float { 50% { transform: translateY(-5px); } }
+  @keyframes zoomIn { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+  @keyframes pulseRing { 0% { box-shadow: 0 4px 16px rgba(122,92,255,.4), 0 0 0 0 rgba(122,92,255,.55); } 70% { box-shadow: 0 4px 16px rgba(122,92,255,.4), 0 0 0 10px rgba(122,92,255,0); } 100% { box-shadow: 0 4px 16px rgba(122,92,255,.4), 0 0 0 0 rgba(122,92,255,0); } }
+  [data-pane]:not([hidden]) { animation: rise .35s cubic-bezier(.2,.8,.2,1) both; }
+  [data-pane]:not([hidden]) + [data-pane]:not([hidden]) { animation-delay: .06s; }
+  #list .card { animation: rise .4s cubic-bezier(.2,.8,.2,1) both; }
+  #list .card:nth-child(2) { animation-delay: .04s; } #list .card:nth-child(3) { animation-delay: .08s; } #list .card:nth-child(4) { animation-delay: .12s; }
+  #list .card:nth-child(n+5) { animation-delay: .16s; }
+  .card, .tile, .tpl, .wrow, .urow { transition: transform .18s ease, box-shadow .2s ease, border-color .15s, background .15s; }
+  .tile:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+  .tile:active, button:active:not(:disabled) { transform: scale(.97); }
+  .tile .ic { transition: transform .25s cubic-bezier(.3,1.6,.5,1); }
+  .tile:hover .ic { transform: rotate(-8deg) scale(1.08); }
+  .tpl:hover { transform: translateY(-2px); }
+  #publish:not(:disabled) { animation: pulseRing 2.2s ease-out infinite; }
+  #status { transition: color .2s, background .2s; }
+  #status.ok, #status.err { animation: pop .3s ease; }
+  .tabs button { transition: color .2s; position: relative; }
+  .dz-modal { animation: zoomIn .25s cubic-bezier(.2,.8,.2,1); }
+  .dz-modal.out { animation: fadeOut .2s ease forwards; }
+  .iconpop:not([hidden]) { animation: pop .18s ease; }
+  .wrow, .acard { animation: rise .35s ease both; }
+  [data-tip]:hover::after { animation: pop .15s ease; }
+  .drop.over { transform: scale(1.01); }
+  .drop { transition: transform .15s, border-color .15s, background .15s; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+  /* 系統說明 */
+  .arch { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 12px; align-items: stretch; }
+  .arch-card { display: grid; align-content: start; gap: 8px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+  .arch-card b { font-size: 15.5px; }
+  .arch-card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; display: grid; gap: 4px; }
+  .arch-ic { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-size: 20px; }
+  .arch-link { display: grid; place-items: center; align-content: center; gap: 6px; color: var(--muted); font-size: 12px; text-align: center; min-width: 70px; }
+  .arch-link i { font-size: 18px; color: var(--accent); }
+  @media (max-width: 900px) { .arch { grid-template-columns: 1fr; gap: 8px; } .arch-link { display: flex; justify-content: center; align-items: center; gap: 8px; min-width: 0; padding: 2px 0; } .arch-link i { transform: rotate(90deg); } }
+  .urlcards { display: grid; gap: 16px; }
+  .urlgroup { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); }
+  .urlgroup-h { grid-column: 1 / -1; font-size: 13px; font-weight: 700; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .urlgroup-h i { color: var(--accent); }
+  .urlcard { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+  .urlcard > i { font-size: 18px; color: var(--accent); width: 22px; text-align: center; }
+  .urlcard > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .urlcard b { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .urlcard code { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .modes { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); }
+  .mode { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+  .mode h3 { margin: 0 0 10px; font-size: 15px; display: flex; gap: 8px; align-items: baseline; }
+  .mode h3 i { color: var(--accent); }
+  .mode ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: st; }
+  .steps li { counter-increment: st; display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; align-items: center; padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+  .steps li::before { content: counter(st); grid-row: span 2; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--grad); color: #fff; font-weight: 800; }
+  .steps li span { color: var(--muted); font-size: 13.5px; }
+  .tips { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+  .tips li { display: flex; gap: 10px; align-items: baseline; }
+  .tips i { color: var(--accent); width: 18px; text-align: center; }
+
+  /* 載入畫面 */
+  .splash { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background:
+    radial-gradient(900px 500px at 20% 10%, rgba(53,224,255,.18), transparent 60%),
+    radial-gradient(800px 500px at 90% 90%, rgba(196,77,255,.2), transparent 60%), #07070d; color: #fff; transition: opacity .45s ease, visibility .45s; }
+  .splash.out { opacity: 0; visibility: hidden; }
+  .sp-in { display: grid; justify-items: center; gap: 16px; animation: rise .5s cubic-bezier(.2,.8,.2,1); }
+  .sp-logo { width: 112px; height: 112px; border-radius: 28px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 20px 60px rgba(122,92,255,.45);
+    animation: spGlow 2.4s ease-in-out infinite; }
+  .sp-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .sp-name { font-size: 26px; font-weight: 800; letter-spacing: .02em; display: flex; gap: 10px; align-items: baseline;
+    background: linear-gradient(90deg, #35e0ff, #8f7bff 55%, #e15bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sp-name em { font-style: normal; font-size: .8em; }
+  .sp-bar { width: 200px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .sp-bar i { display: block; height: 100%; width: 40%; border-radius: 4px; background: linear-gradient(90deg, #35e0ff, #b15bff); animation: spLoad 1.1s ease-in-out infinite; }
+  .sp-txt { font-size: 13px; color: rgba(255,255,255,.6); letter-spacing: .1em; }
+  @keyframes spLoad { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+  @keyframes spGlow { 50% { box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 20px 80px rgba(53,224,255,.45); transform: translateY(-3px); } }
+
+  /* 設計器 */
+  .dz-modal { position: fixed; inset: 0; z-index: 90; background: var(--bg); display: grid; grid-template-rows: auto auto 1fr auto; }
+  .dz-head { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--bar); color: var(--bar-ink); }
+  .dz-head .sp { flex: 1; }
+  .dz-head button:not(.primary) { background: transparent; color: var(--bar-ink); border-color: rgba(255,255,255,.25); }
+  .dz-tools { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); align-items: center; }
+  .dz-grp { display: flex; gap: 4px; align-items: center; padding-right: 10px; border-right: 1px solid var(--line); }
+  .dz-grp:last-child { border-right: 0; }
+  .dz-grp select { padding: 4px 8px; font-size: 13px; }
+  .dz-grp .field.mini { flex-direction: row; align-items: center; gap: 4px; }
+  .dz-grp .field.mini input[type=range] { width: 80px; }
+  button.ib.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .dz-bg, .colorbtn { position: relative; display: inline-grid; place-items: center; width: 32px; height: 30px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); cursor: pointer; }
+  .dz-bg input, .colorbtn input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+  .dz-pop { left: 0; }
+  .dz-canvas { min-height: 0; display: grid; place-items: center; padding: 12px; overflow: hidden;
+    background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--bg) 0 50%) 0 0 / 22px 22px; }
+  .dz-stage { box-shadow: 0 10px 40px rgba(0,0,0,.25); touch-action: none; user-select: none; }
+  .dz-el { cursor: move; }
+  .dz-el:hover { outline: 1px dashed rgba(76,110,245,.8); }
+  .dz-el.sel { outline: 2px solid #4c6ef5; z-index: 3; }
+  .dz-el .rt[contenteditable=true] { cursor: text; outline: none; user-select: text; caret-color: currentColor; }
+  .dz-h { position: absolute; width: 12px; height: 12px; background: #fff; border: 2px solid #4c6ef5; border-radius: 3px; z-index: 4; }
+  .dz-h.nw { left: -7px; top: -7px; cursor: nwse-resize; } .dz-h.ne { right: -7px; top: -7px; cursor: nesw-resize; }
+  .dz-h.sw { left: -7px; bottom: -7px; cursor: nesw-resize; } .dz-h.se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+  .dz-h.n { top: -7px; left: calc(50% - 6px); cursor: ns-resize; } .dz-h.s { bottom: -7px; left: calc(50% - 6px); cursor: ns-resize; }
+  .dz-h.e { right: -7px; top: calc(50% - 6px); cursor: ew-resize; } .dz-h.w { left: -7px; top: calc(50% - 6px); cursor: ew-resize; }
+  .dz-guide { position: absolute; display: none; background: #ff4d8d; z-index: 5; pointer-events: none; }
+  .dz-guide.v { left: 50%; top: 0; bottom: 0; width: 1px; } .dz-guide.h { top: 50%; left: 0; right: 0; height: 1px; }
+  .dz-foot { padding: 8px 16px; font-size: 13px; color: var(--muted); background: var(--surface); border-top: 1px solid var(--line); }
+  @media (max-width: 640px) { .dz-grp { border-right: 0; padding-right: 0; } .dz-head { padding: 8px 12px; } }
+
+  /* 登入 / 鎖定 */
+  .login { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: var(--bg); }
+  .lcard { width: min(380px, 100%); display: grid; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 28px; box-shadow: var(--shadow-lg); text-align: center; }
+  .lcard h2 { margin: 6px 0 0; font-size: 19px; }
+  .lcard .sub { margin: 0; }
+  .lcard input { width: 100%; padding: 11px 13px; font-size: 16px; }
+  .lcard button { padding: 11px; font-size: 16px; }
+  .lerr { color: var(--err); min-height: 1.2em; margin: 0; font-size: 14px; }
+  .lockbtn { border: 0; border-radius: 10px; padding: 8px 13px; font-weight: 600; font-size: 13.5px; }
+  .lockbtn.on { background: rgba(255,255,255,.08); color: #fcd34d; }
+  .lockbtn.off { background: #b45309; color: #fff; }
+  .bar [data-tip]:hover::after { bottom: auto; top: calc(100% + 8px); left: auto; right: 0; transform: none; white-space: normal; width: 240px; }
+
+  /* 滑過提示 */
+  [data-tip] { position: relative; }
+  [data-tip]:hover::after, [data-tip]:focus-visible::after {
+    content: attr(data-tip); position: absolute; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%);
+    background: #111522; color: #fff; font-size: 12px; font-weight: 500; line-height: 1.3; padding: 5px 9px; border-radius: 7px;
+    white-space: nowrap; z-index: 60; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+  button.ib { width: 32px; height: 30px; padding: 0; display: inline-grid; place-items: center; }
+
+  /* 畫面資訊 */
+  .wgrid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+  @media (max-width: 900px) { .wgrid { grid-template-columns: 1fr; } }
+  .wpreview { width: 100%; border-radius: 10px; position: sticky; top: 120px; }
+  .wlist { display: grid; gap: 12px; }
+  .wrow { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 10px; background: var(--surface-2); }
+  .wrow.off { opacity: .55; }
+  .logoimg { height: 30px; max-width: 90px; object-fit: contain; background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 10px 10px; border-radius: 4px; }
+  .wrow .top { display: flex; align-items: center; gap: 8px; }
+  .wrow .top .sp { flex: 1; }
+
+  /* 拖曳排序 */
+  .grip { cursor: grab; color: var(--muted); padding: 4px 6px; border-radius: 6px; }
+  .grip:hover { background: var(--surface-2); color: var(--ink); }
+  .card.dragging { opacity: .35; }
+  .card.over { outline: 3px dashed var(--accent); outline-offset: 3px; }
+  .durwrap { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); margin-left: 4px; }
+  .durwrap .dur { width: 64px; padding: 4px 8px; }
+  .thumbs .tw[draggable=true] { cursor: grab; }
+  .thumbs .tw.dragging { opacity: .35; }
+  .thumbs .tw.over .t { outline: 2px dashed var(--accent); outline-offset: 2px; }
+
+  /* 富文字 */
+  .rtwrap { border: 1px solid var(--line-strong); border-radius: 10px; overflow: visible; }
+  .rtbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px; background: var(--surface-2); border-bottom: 1px solid var(--line); border-radius: 10px 10px 0 0; }
+  .rtbar select { padding: 4px 8px; font-size: 13px; }
+  .rtbar .sep { width: 1px; height: 20px; background: var(--line-strong); margin: 0 2px; }
+  .rtbar .colorbtn { position: relative; display: inline-grid; place-items: center; width: 30px; height: 28px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); cursor: pointer; }
+  .rtbar .colorbtn input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+  .iconwrap { position: relative; }
+  .iconpop { position: absolute; z-index: 30; top: 110%; left: 0; width: 260px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 8px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-lg); }
+  .iconpop[hidden] { display: none; }
+  .rte { min-height: 110px; max-height: 340px; overflow: auto; padding: 14px 16px; font-size: 26px; line-height: 1.25; font-weight: 700; outline: none; border-radius: 0 0 10px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rte div { margin: 0; }
+  .rte img { height: 1em; vertical-align: middle; cursor: pointer; }
+  .rte img.sel { outline: 3px solid #4c6ef5; outline-offset: 2px; }
+
+  /* 可拖曳邊界 */
+  .handles { position: absolute; inset: 0; pointer-events: none; }
+  .divider { position: absolute; pointer-events: auto; touch-action: none; z-index: 2; }
+  .divider.v { width: 20px; margin-left: -10px; cursor: col-resize; }
+  .divider.h { height: 20px; margin-top: -10px; cursor: row-resize; }
+  .divider::after { content: ''; position: absolute; background: #fff; border-radius: 4px; box-shadow: 0 0 0 1px rgba(0,0,0,.45), 0 1px 4px rgba(0,0,0,.4); }
+  .divider.v::after { left: 8px; width: 4px; top: 25%; bottom: 25%; }
+  .divider.h::after { top: 8px; height: 4px; left: 25%; right: 25%; }
+  .divider:hover::after, .divider.dragging::after { background: #4c6ef5; }
+  .divider .tip { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,.82); color: #fff;
+    font-size: 12px; padding: 2px 7px; border-radius: 6px; white-space: nowrap; opacity: 0; pointer-events: none; }
+  .divider.dragging .tip { opacity: 1; }
+
+  /* 版型 */
+  .tpls { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .tpl { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+  .tpl-thumb { width: 100%; border-radius: 8px; }
+  .tpl-cell { width: 100%; height: 100%; background: #e9ecf1; }
+  .tpl-row { display: flex; gap: 4px; align-items: center; font-size: 13px; }
+  .tpl-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .fillwrap { max-width: 440px; margin-top: 14px; border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); }
+
+  @media (max-width: 640px) {
+    .bar { padding: 10px 14px; gap: 8px 12px; } .brand small { display: none; }
+    .bar .urls { font-size: 12px; }
+    main { padding: 14px 12px 70px; gap: 14px; } section { padding: 15px; border-radius: 12px; }
+    #publish { flex: 1 1 100%; order: 9; margin-left: 0; }
+    .bar .urls { flex: 1 1 100%; }
+    .bar .sp { display: none; }
+    #status, .lockbtn, .userchip { padding: 6px 10px; font-size: 12.5px; }
+    .userchip { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .appear-pop { right: auto; left: 50%; transform: translateX(-50%); width: min(280px, calc(100vw - 32px)); }
+    .tiles { gap: 10px; }
+    .tile { min-height: 112px; padding: 14px 8px; } .tile .ic { width: 44px; height: 44px; } .tile b { font-size: 15px; } .tile span { font-size: 12px; }
+    .urlrow { flex-direction: column; }
+    .row { gap: 10px 12px; }
+    .field.grow { flex-basis: 100%; }
+    input[type=range] { width: 110px; }
+    .rte { font-size: 22px; }
+    .tpls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    [data-tip]:hover::after { display: none; } /* 手機沒有滑過，不顯示提示 */
+  }
+</style>
+</head>
+<body>
+<div id="splash" class="splash" aria-live="polite">
+  <div class="sp-in">
+    <div class="sp-logo"><img src="/logo.png" alt=""></div>
+    <div class="sp-name">NovaScreen<em>星耀視界</em></div>
+    <div class="sp-bar"><i></i></div>
+    <div class="sp-txt">載入中…</div>
+  </div>
+</div>
+<header>
+  <div class="bar">
+    <div class="brand"><span class="logo"><img src="/logo.png" alt="" onerror="this.remove()"><i></i><i></i><i></i></span><span class="bname">NovaScreen<em>星耀視界</em></span><small>發佈後台</small></div>
+    <div class="urls" id="urls"></div>
+    <div class="urls" id="screens"></div>
+    <span class="sp"></span>
+    <div id="status">載入中…</div>
+    <button id="lockBtn" class="lockbtn on" type="button"><i class="fa-solid fa-lock"></i> 大屏已鎖定</button>
+    <button id="userChip" class="userchip" type="button" hidden data-tip="帳號與安全"></button>
+    <div class="appear" id="appear"></div>
+    <button id="publish" disabled>發佈到大屏</button>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="content" class="on"><i class="fa-solid fa-images"></i> 輪播內容</button>
+    <button data-tab="play"><i class="fa-solid fa-sliders"></i> 播放與大小</button>
+    <button data-tab="widgets"><i class="fa-regular fa-clock"></i> 畫面資訊</button>
+    <button data-tab="tpl"><i class="fa-solid fa-table-columns"></i> 我的版型</button>
+    <button data-tab="filler"><i class="fa-solid fa-palette"></i> 補位頁</button>
+    <button data-tab="help"><i class="fa-regular fa-circle-question"></i> 系統說明</button>
+  </nav>
+</header>
+<main>
+  <section data-pane="content">
+    <h2>新增內容</h2>
+    <p class="sub">新增或修改後會先存成草稿，按右上角「發佈到大屏」才會更新大屏。</p>
+    <div class="tiles">
+      <button class="tile" id="addText"><span class="ic" style="background:#e8505b"><i class="fa-solid fa-font"></i></span><div><b>文字廣告</b><span>打字＋純色底</span></div></button>
+      <button class="tile" id="addImage"><span class="ic" style="background:#3b82f6"><i class="fa-solid fa-cloud-arrow-up"></i></span><div><b>上傳檔案</b><span>圖片、影片、PDF、簡報</span></div></button>
+      <button class="tile" id="addGrid"><span class="ic" style="background:#16a34a"><i class="fa-solid fa-table-columns"></i></span><div><b>多張切割</b><span>2～3 張排在同一頁</span></div></button>
+      <button class="tile" id="addWeb"><span class="ic" style="background:#8b5cf6"><i class="fa-solid fa-globe"></i></span><div><b>網頁</b><span>直接顯示網址內容</span></div></button>
+    </div>
+    <div class="drop" id="drop">
+      <div class="big"><i class="fa-solid fa-file-arrow-up" style="margin-right:6px;opacity:.7"></i>把檔案拖曳到這裡，或按 Ctrl+V / ⌘V 貼上</div>
+      <div class="fmt">圖片 PNG · JPG · GIF · WebP　影片 MP4 · WebM · MOV　PDF　簡報 PPT · PPTX · Keynote · ODP（每一頁變成一張）</div>
+      <div class="row opts">
+        <label><input type="radio" name="mode" value="each" checked> 每張各自一頁</label>
+        <label><input type="radio" name="mode" value="grid"> 合併成一頁（切割）</label>
+        <label>版型 <select id="tplPick"></select></label>
+      </div>
+    </div>
+    <form class="urlrow" id="urlForm">
+      <input type="text" id="urlInput" placeholder="貼上網址：圖片 / 影片 / PDF / 簡報，或一般網頁（自動抓封面圖）">
+      <button type="submit" class="primary"><i class="fa-solid fa-link"></i> 從網址加入</button>
+    </form>
+    <input type="file" id="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime,.mov,application/pdf,.pdf,.ppt,.pptx,.pps,.ppsx,.odp,.key" multiple class="sr">
+  </section>
+
+  <section data-pane="content">
+    <h2>輪播清單 <span id="count" style="font-weight:400;color:var(--muted);font-size:13px"></span></h2>
+    <p class="sub">依順序播放。按住卡片左上角 <i class="fa-solid fa-grip-vertical"></i> 拖曳調整順序；每頁可各自設定停留秒數（留空＝用預設）。</p>
+    <div id="list"></div>
+  </section>
+
+  <section data-pane="play" hidden>
+    <div class="group">
+      <h2>播放設定</h2>
+      <p class="sub">轉場效果、每頁秒數與開機測試圖。</p>
+      <div class="row" id="settings"></div>
+    </div>
+    <div class="group">
+      <h2>輪播大小</h2>
+      <p class="sub">一般大屏選「全螢幕」即可；LED 特殊解析度或只用畫面一部分時選「自訂」。</p>
+      <div class="row" id="size"></div>
+      <p class="note" id="sizeHint"></p>
+    </div>
+    <div class="group">
+      <h2>帳號與安全</h2>
+      <p class="sub">變更自己的密碼、管理同事帳號。全部帳號都忘記密碼時，刪除大屏電腦上的 data/auth.json，重新打開後台即可重新建立。</p>
+      <div class="row" id="account"></div>
+    </div>
+  </section>
+
+  <section data-pane="widgets" hidden>
+    <h2>畫面資訊</h2>
+    <p class="sub">疊在輪播上方一直顯示，例如時間、日期、天氣、店名或跑馬燈。天氣需要大屏能上網，離線時自動隱藏。</p>
+    <div class="wgrid">
+      <div><div class="stage wpreview" id="wPreview"></div><p class="note">預覽（天氣為即時資料，抓不到時顯示示意）</p></div>
+      <div>
+        <div class="row" style="gap:6px;margin-bottom:12px" id="wAdd"></div>
+        <div id="wList" class="wlist"></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-pane="tpl" hidden>
+    <h2>我的版型</h2>
+    <p class="sub">在「多張切割」頁拖曳邊界調好後按「存成版型」，之後新增多張時可直接套用。</p>
+    <div class="tpls" id="templates"></div>
+  </section>
+
+  <section data-pane="filler" hidden>
+    <h2>純色補位頁</h2>
+    <p class="sub">公告少於「最少頁數」時，會自動用純色頁平均穿插補滿；多個顏色會輪流使用。完全沒有內容時大屏顯示彩條測試圖。</p>
+    <div class="row" id="filler"></div>
+    <div class="fillwrap"><div class="stage" id="fillerPreview"></div></div>
+  </section>
+
+  <section data-pane="help" hidden>
+    <h2>系統說明</h2>
+    <p class="sub">NovaScreen 由「主機電腦」和「大屏」組成：主機負責存放內容與提供網址，大屏用瀏覽器打開播放網址並全螢幕播放。</p>
+
+    <div class="arch">
+      <div class="arch-card">
+        <span class="arch-ic" style="background:#3b82f6"><i class="fa-solid fa-laptop"></i></span>
+        <b>主機電腦（Windows / Mac）</b>
+        <ul>
+          <li>安裝 Node.js 與 NovaScreen，用啟動檔開啟</li>
+          <li>保持開機，存放素材、帳號與設定</li>
+          <li>提供「播放網址」與「後台網址」</li>
+        </ul>
+      </div>
+      <div class="arch-link"><i class="fa-solid fa-network-wired"></i><span>同一個區域網路</span></div>
+      <div class="arch-card">
+        <span class="arch-ic" style="background:#8b5cf6"><i class="fa-solid fa-tv"></i></span>
+        <b>大屏</b>
+        <ul>
+          <li>用瀏覽器打開播放網址，設為全螢幕</li>
+          <li>內容會存在大屏本機，斷網也照常播放</li>
+          <li>不需要安裝任何程式</li>
+        </ul>
+      </div>
+      <div class="arch-link"><i class="fa-solid fa-arrows-left-right"></i><span>任何電腦或手機</span></div>
+      <div class="arch-card">
+        <span class="arch-ic" style="background:#16a34a"><i class="fa-solid fa-user-pen"></i></span>
+        <b>管理者</b>
+        <ul>
+          <li>用瀏覽器打開後台網址並登入</li>
+          <li>編輯內容後按「發佈到大屏」</li>
+          <li>大屏約 5 秒內自動更新</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>這台主機的網址</h2>
+      <p class="sub">把「播放網址」輸入到大屏的瀏覽器；「後台網址」給管理者使用。網址會依主機目前的網路狀態自動更新。</p>
+      <div class="urlcards" id="helpUrls"></div>
+    </div>
+
+    <div class="group">
+      <h2>兩種部署方式</h2>
+      <div class="modes">
+        <div class="mode">
+          <h3><i class="fa-solid fa-tv"></i> 方式 A：大屏只有內建瀏覽器（智慧大屏、電視盒）</h3>
+          <ol>
+            <li>找一台會一直開著的 Windows / Mac 電腦當主機，安裝 NovaScreen 並用啟動檔開啟。</li>
+            <li>在大屏的瀏覽器輸入上方的「播放網址」。</li>
+            <li>把大屏瀏覽器設為全螢幕或 Kiosk 模式，並設為開機自動打開這個網址。</li>
+          </ol>
+          <p class="note">素材存在主機上；大屏會把內容快取在本機，主機暫時關機或斷線時照常播放。</p>
+        </div>
+        <div class="mode">
+          <h3><i class="fa-solid fa-desktop"></i> 方式 B：大屏接著一台電腦</h3>
+          <ol>
+            <li>直接在接大屏的那台 Windows / Mac 電腦安裝 NovaScreen。</li>
+            <li>雙擊啟動檔，會自動用 Chrome 全螢幕播放，並啟用「大屏鎖定」。</li>
+            <li>辦公室只要用瀏覽器打開「後台網址」，辦公室電腦不會留下任何檔案。</li>
+          </ol>
+          <p class="note">最穩定的方式：主機就是大屏本身，完全不依賴其他電腦。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>部署步驟</h2>
+      <ol class="steps">
+        <li><b>安裝 Node.js</b><span>到 nodejs.org 下載 LTS 版本，安裝在主機電腦上。</span></li>
+        <li><b>下載 NovaScreen</b><span>從 GitHub 下載 ZIP 並解壓縮，放在固定的資料夾。</span></li>
+        <li><b>啟動</b><span>Windows 雙擊 start-windows.bat，Mac 雙擊 start-mac.command；伺服器視窗不要關閉。</span></li>
+        <li><b>允許防火牆</b><span>Windows 第一次啟動時勾選「私人網路」並允許，其他裝置才連得到。</span></li>
+        <li><b>連接大屏</b><span>在大屏的瀏覽器打開播放網址並全螢幕。</span></li>
+        <li><b>登入後台</b><span>帳號 admin、預設密碼 a12345678，第一次登入必須改成自己的密碼。</span></li>
+        <li><b>開機自動啟動</b><span>把啟動檔加入 Windows「啟動」資料夾或 Mac「登入項目」，並關閉睡眠。</span></li>
+      </ol>
+    </div>
+
+    <div class="group">
+      <h2>小提醒</h2>
+      <ul class="tips">
+        <li><i class="fa-solid fa-wifi"></i> 主機、大屏、管理者的電腦要在同一個網路；不需要網際網路。</li>
+        <li><i class="fa-solid fa-shield-halved"></i> 主機若有公開 IP，請改掉預設密碼，並在啟動檔設定 ADMIN_IPS 限制可管理的電腦。</li>
+        <li><i class="fa-solid fa-hard-drive"></i> 備份：複製主機資料夾裡的 data 資料夾即可。</li>
+        <li><i class="fa-solid fa-book"></i> 完整說明請看專案的 README。</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<script src="/i18n.js"></script>
+<script src="/render.js"></script>
+<script src="/designer.js" defer></script>
+<script>
+// 放進畫面時自動略過 null / false（「條件不成立就不顯示」的欄位），不然瀏覽器會印出 "null" 文字
+for (const m of ['replaceChildren', 'append', 'prepend']) {
+  const orig = Element.prototype[m];
+  Element.prototype[m] = function (...kids) { return orig.apply(this, kids.filter((k) => k != null && k !== false)); };
+}
+const { renderSlide, fitText } = window.Signage;
+const $ = (s) => document.querySelector(s);
+let state = null;
+let token = '';
+try { token = localStorage.getItem('signage-token') || ''; } catch {}
+const setToken = (t) => { token = t || ''; try { t ? localStorage.setItem('signage-token', t) : localStorage.removeItem('signage-token'); } catch {} };
+
+// ---------- 小工具 ----------
+function h(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k in e) e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  return e;
+}
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// 圖示按鈕：滑過顯示說明
+const ibtn = (icon, tip, onclick, cls = '') => h('button', { type: 'button', class: 'small ib ' + cls, 'data-tip': tip, 'aria-label': tip, onclick }, h('i', { class: icon }));
+const field = (label, input, grow) => h('label', { class: 'field' + (grow ? ' grow' : '') }, h('span', {}, label), input);
+
+// 綁定輸入框到 obj[key]，變動時自動更新預覽並儲存
+function input(obj, k, opts = {}, onchange) {
+  const t = opts.type || 'text';
+  let e;
+  if (t === 'textarea') e = h('textarea', { rows: opts.rows || 3, placeholder: opts.placeholder || '' });
+  else if (t === 'select') e = h('select', {}, opts.options.map(([v, l]) => h('option', { value: v }, l)));
+  else e = h('input', { type: t, placeholder: opts.placeholder || '' });
+  for (const a of ['min', 'max', 'step']) if (opts[a] != null) e[a] = opts[a];
+  if (t === 'checkbox') e.checked = !!obj[k];
+  else e.value = obj[k] ?? '';
+  e.addEventListener(t === 'select' || t === 'checkbox' ? 'change' : 'input', () => {
+    let v = t === 'checkbox' ? e.checked : e.value;
+    if (t === 'number' || t === 'range') v = Number(v);
+    obj[k] = v;
+    onchange && onchange();
+    scheduleSave();
+  });
+  return e;
+}
+
+function setStatus(msg, cls = '') { const s = $('#status'); s.textContent = msg; s.className = cls; }
+
+async function api(url, opt = {}) {
+  const r = await fetch(url, { ...opt, headers: { ...(opt.headers || {}), 'X-Admin-Token': token } });
+  if (r.status === 401) { setToken(''); showLogin('login'); throw new Error('請重新登入'); }
+  if (r.status === 403) { const j = await r.clone().json().catch(() => ({})); if (j.mustChange) { showForceChange(); throw new Error('請先變更密碼'); } }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+// 編輯 → 自動存成草稿；按「發佈到大屏」才會更新大屏
+let saveTimer, saving = null, publishedJSON = '';
+const contentJSON = () => JSON.stringify({ settings: state.settings, slides: state.slides });
+function markDirty() {
+  const dirty = contentJSON() !== publishedJSON;
+  $('#publish').disabled = !dirty;
+  $('#publish').innerHTML = dirty ? '<i class="fa-solid fa-paper-plane"></i> 發佈到大屏' : '<i class="fa-solid fa-circle-check"></i> 大屏已是最新';
+  return dirty;
+}
+function scheduleSave() { setStatus('編輯中…'); markDirty(); clearTimeout(saveTimer); saveTimer = setTimeout(save, 600); }
+async function save() {
+  clearTimeout(saveTimer);
+  saving = (async () => {
+    try {
+      await api('/api/draft', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: contentJSON() });
+      setStatus(markDirty() ? '草稿已儲存（尚未發佈）' : '已同步', markDirty() ? '' : 'ok');
+    } catch (e) { setStatus('儲存失敗：' + e.message, 'err'); }
+  })();
+  return saving;
+}
+$('#publish').onclick = async () => {
+  try {
+    await save();
+    await api('/api/publish', { method: 'POST' });
+    publishedJSON = contentJSON();
+    publishedVersion = (await fetch('/api/state', { cache: 'no-store' }).then((r) => r.json())).version;
+    markDirty();
+    setStatus('已發佈 ✓ 大屏約 5 秒內更新', 'ok');
+  } catch (e) { setStatus('發佈失敗：' + e.message, 'err'); }
+};
+window.addEventListener('beforeunload', (e) => { if (saveTimer && !saving) e.preventDefault(); });
+
+// 顯示各大屏連線狀態
+async function refreshScreens() {
+  try {
+    const list = await api('/api/screens');
+    $('#screens').replaceChildren(list.length ? '' : '大屏尚未連線',
+      ...list.map((x) => h('span', { style: `margin-left:8px;color:${x.online ? 'var(--ok)' : 'var(--err)'}` },
+        `● ${x.ip}${x.online ? (x.version === publishedVersion ? ' 已更新' : ' 更新中') : ' 離線'}`)));
+  } catch {}
+}
+let publishedVersion = 0;
+
+const EXT_TYPE = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', pdf: 'application/pdf' };
+const SLIDE_EXT = ['ppt', 'pptx', 'pps', 'ppsx', 'odp', 'key'];
+const extOf = (f) => (f.name || '').split('.').pop().toLowerCase();
+const typeOf = (f) => EXT_TYPE[extOf(f)] || f.type || '';
+
+// PDF 轉圖片用 pdf.js：優先用本機 /vendor 的檔案（可離線），沒有才從網路載入
+let pdfjsReady;
+function loadPdfjs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  const tryLoad = (base) => new Promise((ok, fail) => {
+    const sc = document.createElement('script');
+    sc.src = base + 'pdf.min.js';
+    sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js'; ok(window.pdfjsLib); };
+    sc.onerror = () => { sc.remove(); fail(new Error('load')); };
+    document.head.appendChild(sc);
+  });
+  return (pdfjsReady ||= tryLoad('/vendor/').catch(() => tryLoad('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/'))
+    .catch(() => { pdfjsReady = null; throw new Error('無法載入 PDF 轉換元件（需要網路一次，或把 pdf.js 放進 public/vendor/）'); }));
+}
+
+async function pdfToPngs(data, label) {
+  const pdfjsLib = await loadPdfjs();
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await data.arrayBuffer()) }).promise;
+  const out = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    setStatus(`${label}：轉換第 ${i}/${doc.numPages} 頁…`);
+    const page = await doc.getPage(i);
+    const v1 = page.getViewport({ scale: 1 });
+    const scale = Math.min(4, 2560 / Math.max(v1.width, v1.height)); // 長邊約 2560px，大屏夠清楚
+    const vp = page.getViewport({ scale });
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    out.push(new File([await new Promise((r) => cv.toBlob(r, 'image/png'))], `page${i}.png`, { type: 'image/png' }));
+  }
+  return out;
+}
+
+// 把各種檔案展開成可上傳的圖片 / 影片
+async function expand(files) {
+  const out = [];
+  for (const f of files) {
+    const ext = extOf(f), t = typeOf(f);
+    try {
+      if (t === 'application/pdf') out.push(...await pdfToPngs(f, f.name));
+      else if (SLIDE_EXT.includes(ext)) {
+        setStatus(`${f.name}：簡報轉換中（可能需要一點時間）…`);
+        const r = await fetch('/api/convert', { method: 'POST', headers: { 'X-Admin-Token': token, 'X-Filename': encodeURIComponent('x.' + ext) }, body: f });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+        out.push(...await pdfToPngs(await r.blob(), f.name));
+      } else if (/^(image|video)\//.test(t)) out.push(f);
+      else throw new Error('不支援這個格式');
+    } catch (e) { alert(`「${f.name}」無法加入：${e.message}`); }
+  }
+  return out;
+}
+
+async function upload(files) {
+  const urls = [];
+  const list = await expand([...files]);
+  for (let i = 0; i < list.length; i++) {
+    setStatus(`上傳 ${i + 1}/${list.length}：${list[i].name}…`);
+    try {
+      const r = await api('/api/upload', { method: 'POST', headers: { 'Content-Type': typeOf(list[i]) }, body: list[i] });
+      urls.push(r.url);
+    } catch (e) { setStatus('上傳失敗：' + e.message, 'err'); }
+  }
+  return urls;
+}
+
+// ---------- 預覽 ----------
+const aspectOf = () => { const S = state.settings; return S.sizeMode === 'custom' ? `${S.outW}/${S.outH}` : (S.aspect || '16/9'); };
+function preview(stageEl, slide) {
+  stageEl.style.aspectRatio = aspectOf();
+  stageEl.replaceChildren(renderSlide(slide));
+  requestAnimationFrame(() => fitText(stageEl.firstChild));
+}
+
+// ---------- 新增 ----------
+const newText = () => ({ id: uid(), type: 'text', enabled: true, duration: 0, title: '在這裡輸入標題', body: '', bg: '#c8102e', color: '#ffffff', fontSize: 14, align: 'center', valign: 'middle', weight: 'bold', bodyScale: 0.5, images: [] });
+const newImage = (u) => ({ id: uid(), type: 'image', enabled: true, duration: 0, images: [u], fit: 'cover', bg: '#000000' });
+const newGrid = (us) => {
+  const g = { id: uid(), type: 'grid', enabled: true, duration: 0, images: us, weights: us.map(() => 1), layout: 'auto-dir', bigRatio: 60, fit: 'cover', gap: 0.5, bg: '#000000' };
+  const t = (state.settings.templates || []).find((x) => x.id === $('#tplPick').value);
+  if (t) applyTemplate(g, t);
+  return g;
+};
+
+// ---------- 版型 ----------
+function applyTemplate(g, t) {
+  g.layout = t.layout; g.bigRatio = t.bigRatio; g.gap = t.gap;
+  g.weights = g.images.map((_, k) => t.weights[k] || 1);
+}
+function saveTemplate(g) {
+  const lname = (LAYOUTS.find((l) => l[0] === g.layout) || [, ''])[1].replace(/（.*）/, '');
+  const name = prompt('版型名稱', `${g.images.length} 張 · ${lname}`);
+  if (!name) return;
+  state.settings.templates = state.settings.templates || [];
+  state.settings.templates.push({ id: uid(), name, layout: g.layout, weights: [...g.weights], bigRatio: g.bigRatio ?? 60, gap: g.gap ?? 0.5 });
+  renderTemplates(); renderList(); scheduleSave();
+  setStatus(`已存成版型「${name}」`, 'ok');
+}
+function renderTemplates() {
+  const T = state.settings.templates || [];
+  const pick = $('#tplPick'), keep = pick.value;
+  pick.replaceChildren(h('option', { value: '' }, '自動'), ...T.map((t) => h('option', { value: t.id }, t.name)));
+  pick.value = T.some((t) => t.id === keep) ? keep : '';
+  $('#templates').replaceChildren(T.length ? '' : h('span', { class: 'note', style: 'margin:0' }, '還沒有版型。在「多張切割」頁調好邊界後按「存成版型」。'),
+    ...T.map((t, i) => {
+      const demo = { type: 'grid', images: (t.weights.length ? t.weights : [1, 1]).map(() => ''), weights: t.weights, layout: t.layout, bigRatio: t.bigRatio, gap: 1.5, bg: '#9aa1ab', fit: 'cover' };
+      const st = h('div', { class: 'stage tpl-thumb' });
+      st.style.aspectRatio = aspectOf();
+      st.append(renderSlide(demo));
+      st.querySelectorAll('img').forEach((im) => im.replaceWith(h('div', { class: 'tpl-cell' })));
+      return h('div', { class: 'tpl' }, st,
+        h('div', { class: 'tpl-row' }, h('span', {}, t.name),
+          ibtn('fa-solid fa-pen', '改名', () => { const n = prompt('版型名稱', t.name); if (n) { t.name = n; renderTemplates(); renderList(); scheduleSave(); } }),
+          ibtn('fa-regular fa-trash-can', '刪除版型', () => { if (confirm(`刪除版型「${t.name}」？（已使用的頁面不受影響）`)) { T.splice(i, 1); renderTemplates(); renderList(); scheduleSave(); } }, 'danger')));
+    }));
+}
+
+async function addFiles(files, mode) {
+  const urls = await upload(files);
+  if (!urls.length) return;
+  if (mode === 'grid' && urls.length > 1) state.slides.push(newGrid(urls));
+  else urls.forEach((u) => state.slides.push(newImage(u)));
+  renderList(); scheduleSave();
+}
+
+let pickMode = 'each';
+const picker = $('#file');
+picker.addEventListener('change', () => { addFiles(picker.files, pickMode); picker.value = ''; });
+$('#addImage').onclick = () => { pickMode = 'each'; picker.click(); };
+$('#addGrid').onclick = () => { pickMode = 'grid'; picker.click(); };
+const newWeb = () => ({ id: uid(), type: 'web', enabled: true, duration: 30, url: '', zoom: 100, bg: '#ffffff', images: [] });
+$('#addWeb').onclick = () => { state.slides.push(newWeb()); renderList(); scheduleSave(); $('#list').lastChild?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+$('#addText').onclick = () => openDesigner(null, (ns) => { state.slides.push(ns); renderList(); scheduleSave(); requestAnimationFrame(() => $('#list').lastChild?.scrollIntoView({ behavior: 'smooth', block: 'center' })); }, { isNew: true });
+
+// 從網址加入：由主機下載並存一份，大屏離線也能播
+$('#urlForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const urls = $('#urlInput').value.split(/\s+/).filter(Boolean);
+  if (!urls.length) return;
+  const files = [];
+  for (const u of urls) {
+    setStatus('從網址下載中…');
+    try {
+      const r = await fetch('/api/fetch', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token }, body: JSON.stringify({ url: u }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      const blob = await r.blob();
+      let name = decodeURIComponent(r.headers.get('X-Filename') || 'download');
+      if (!/\.[a-z0-9]{2,5}$/i.test(name)) name += '.' + ((Object.entries(EXT_TYPE).find(([, t]) => t === blob.type) || ['bin'])[0]);
+      files.push(new File([blob], name, { type: blob.type }));
+    } catch (err) { alert(`「${u}」無法加入：${err.message}`); }
+  }
+  if (files.length) { await addFiles(files, dropMode()); $('#urlInput').value = ''; }
+  else setStatus('沒有加入任何檔案', 'err');
+});
+
+const dropMode = () => document.querySelector('input[name=mode]:checked').value;
+const drop = $('#drop');
+drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files, dropMode()); });
+document.addEventListener('paste', (e) => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) { e.preventDefault(); addFiles(files, dropMode()); }
+});
+
+// ---------- 清單 ----------
+const TYPE_NAME = { text: '文字廣告', image: '單張', grid: '多張切割', web: '網頁' };
+const LAYOUTS = [['auto-dir', '自動（橫屏左右、直屏上下）'], ['row', '左右排'], ['col', '上下排'], ['big', '一大多小'], ['grid', '格狀']];
+
+// 在預覽上放可拖曳的邊界線：拖動就能調整每張圖的大小
+function attachDividers(wrap, stage, s, draw) {
+  const ov = wrap.querySelector('.handles');
+  ov.replaceChildren();
+  if (s.type !== 'grid' || s.layout === 'grid' || s.images.length < 2) return;
+  const sr = stage.getBoundingClientRect();
+  const cells = [...stage.querySelectorAll('.cell')].map((c) => c.getBoundingClientRect());
+  if (cells.length < 2 || !sr.width) return;
+  const union = (rs) => ({ left: Math.min(...rs.map((r) => r.left)), top: Math.min(...rs.map((r) => r.top)),
+    right: Math.max(...rs.map((r) => r.right)), bottom: Math.max(...rs.map((r) => r.bottom)) });
+  const pairs = [];
+  if (s.layout === 'big') {
+    pairs.push({ a: cells[0], b: union(cells.slice(1)), big: true });
+    for (let k = 1; k < cells.length - 1; k++) pairs.push({ a: cells[k], b: cells[k + 1], k });
+  } else for (let k = 0; k < cells.length - 1; k++) pairs.push({ a: cells[k], b: cells[k + 1], k });
+
+  for (const pr of pairs) {
+    const { a, b } = pr;
+    const vert = b.left >= a.right - 2; // 左右相鄰 → 直的邊界線
+    const d = h('div', { class: 'divider ' + (vert ? 'v' : 'h'), title: '拖曳調整大小' });
+    const tip = h('span', { class: 'tip' });
+    d.append(tip);
+    if (vert) Object.assign(d.style, { left: (a.right + b.left) / 2 - sr.left + 'px', top: Math.min(a.top, b.top) - sr.top + 'px', height: Math.max(a.bottom, b.bottom) - Math.min(a.top, b.top) + 'px' });
+    else Object.assign(d.style, { top: (a.bottom + b.top) / 2 - sr.top + 'px', left: Math.min(a.left, b.left) - sr.left + 'px', width: Math.max(a.right, b.right) - Math.min(a.left, b.left) + 'px' });
+    const start = vert ? a.left : a.top, end = vert ? b.right : b.bottom;
+    d.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      d.setPointerCapture(e.pointerId);
+      d.classList.add('dragging');
+      const move = (ev) => {
+        const pos = vert ? ev.clientX : ev.clientY;
+        const f = Math.min(0.92, Math.max(0.08, (pos - start) / (end - start)));
+        if (pr.big) { s.bigRatio = Math.round(Math.min(90, Math.max(10, f * 100))); tip.textContent = s.bigRatio + '%'; }
+        else {
+          const tot = s.weights[pr.k] + s.weights[pr.k + 1];
+          s.weights[pr.k] = +(tot * f).toFixed(3); s.weights[pr.k + 1] = +(tot - s.weights[pr.k]).toFixed(3);
+          tip.textContent = Math.round(f * 100) + ' : ' + (100 - Math.round(f * 100));
+        }
+        if (vert) d.style.left = pos - sr.left + 'px'; else d.style.top = pos - sr.top + 'px';
+        draw();
+      };
+      const up = () => {
+        d.removeEventListener('pointermove', move); d.removeEventListener('pointerup', up); d.removeEventListener('pointercancel', up);
+        d.classList.remove('dragging');
+        requestAnimationFrame(() => attachDividers(wrap, stage, s, draw));
+        scheduleSave();
+      };
+      d.addEventListener('pointermove', move); d.addEventListener('pointerup', up); d.addEventListener('pointercancel', up);
+    });
+    ov.appendChild(d);
+  }
+}
+
+let cardDrag = null, thumbDrag = null;
+
+// ---------- 富文字編輯器（每個字都能調大小、顏色，可插入圖片與圖示）----------
+const SIZES = [['特小', 0.35], ['小', 0.5], ['中', 0.75], ['標準', 1], ['大', 1.4], ['特大', 2], ['超大', 3]];
+const ICONS = ['phone', 'location-dot', 'clock', 'calendar-days', 'tag', 'percent', 'gift', 'star', 'heart', 'bullhorn', 'circle-info',
+  'triangle-exclamation', 'circle-check', 'utensils', 'mug-hot', 'cart-shopping', 'truck', 'wifi', 'square-parking', 'champagne-glasses',
+  'fire', 'thumbs-up', 'arrow-right', 'envelope', 'qrcode', 'building', 'user-group', 'face-smile'];
+function richEditor(s, onChange) {
+  if (s.html == null || s.html === '') s.html = Signage.legacyHtml(s) || '<div>在這裡輸入內容</div>';
+  const ed = h('div', { class: 'rte', contentEditable: 'true', spellcheck: false });
+  ed.innerHTML = Signage.sanitizeHTML(s.html);
+  const paint = () => { ed.style.background = s.bg; ed.style.color = s.color; ed.style.textAlign = s.align || 'center'; };
+  paint();
+  let range = null, selImg = null;
+  const saveSel = () => { const sel = getSelection(); if (sel.rangeCount && ed.contains(sel.anchorNode)) range = sel.getRangeAt(0).cloneRange(); };
+  const restore = () => { ed.focus(); if (range) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range); } };
+  const commit = () => { s.html = Signage.sanitizeHTML(ed.innerHTML); onChange(); scheduleSave(); };
+  ed.addEventListener('input', commit);
+  ['keyup', 'mouseup', 'focus'].forEach((ev) => ed.addEventListener(ev, saveSel));
+  document.addEventListener('selectionchange', () => { if (document.activeElement === ed) saveSel(); });
+  ed.addEventListener('click', (e) => {
+    ed.querySelectorAll('img.sel').forEach((im) => im.classList.remove('sel'));
+    selImg = e.target.tagName === 'IMG' ? e.target : null;
+    if (selImg) selImg.classList.add('sel');
+  });
+  // 目前位置已經被放大幾倍（避免巢狀 em 疊乘）
+  const factorAt = (node) => { let f = 1; for (let n = node; n && n !== ed; n = n.parentNode) if (n.style && n.style.fontSize.endsWith('em')) f *= parseFloat(n.style.fontSize); return f; };
+  const setSize = (em) => {
+    if (selImg) { selImg.style.height = em + 'em'; commit(); return; }
+    restore();
+    document.execCommand('styleWithCSS', false, false);
+    document.execCommand('fontSize', false, '7');
+    ed.querySelectorAll('font[size="7"]').forEach((f) => {
+      const sp = document.createElement('span');
+      sp.append(...f.childNodes);
+      sp.querySelectorAll('[style*="font-size"]').forEach((x) => (x.style.fontSize = ''));
+      f.replaceWith(sp);
+      sp.style.fontSize = +(em / factorAt(sp.parentNode)).toFixed(3) + 'em';
+    });
+    commit();
+  };
+  const cmd = (c, v) => { restore(); document.execCommand('styleWithCSS', false, true); document.execCommand(c, false, v); commit(); };
+  const insert = (html) => { restore(); document.execCommand('insertHTML', false, html); commit(); };
+  const nobtn = (e) => e.preventDefault(); // 按工具列時不要讓編輯區失去選取
+  const btn = (icon, tip, fn) => h('button', { class: 'small ib', type: 'button', 'data-tip': tip, 'aria-label': tip, onmousedown: nobtn, onclick: fn }, h('i', { class: icon }));
+  const sizeSel = h('select', { title: '字級（先選取文字；或先點圖片）', onmousedown: saveSel, onchange: (e) => { if (e.target.value) setSize(+e.target.value); e.target.value = ''; } },
+    h('option', { value: '' }, '字級…'), ...SIZES.map(([n, v]) => h('option', { value: v }, n)));
+  const color = h('input', { type: 'color', value: '#ffd43b', title: '文字顏色（先選取文字）', onmousedown: saveSel, oninput: (e) => cmd('foreColor', e.target.value) });
+  const iconPop = h('div', { class: 'iconpop', hidden: true }, ICONS.map((n) => h('button', { type: 'button', class: 'small', title: n, onmousedown: nobtn,
+    onclick: () => { iconPop.hidden = true; insert(`<i class="fa-solid fa-${n}">\u200b</i>&nbsp;`); } }, h('i', { class: 'fa-solid fa-' + n }))));
+  const imgPick = () => {
+    saveSel();
+    const f = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp' });
+    f.onchange = async () => { const urls = await upload(f.files); for (const u of urls) insert(`<img src="${u}" style="height:1em">`); };
+    f.click();
+  };
+  const bar = h('div', { class: 'rtbar' },
+    sizeSel,
+    btn('fa-solid fa-minus', '縮小選取文字', () => setSize(Math.max(0.2, (range ? factorAt(range.startContainer.parentNode) : 1) / 1.2))),
+    btn('fa-solid fa-plus', '放大選取文字', () => setSize(Math.min(6, (range ? factorAt(range.startContainer.parentNode) : 1) * 1.2))),
+    h('span', { class: 'sep' }),
+    btn('fa-solid fa-bold', '粗體', () => cmd('bold')),
+    btn('fa-solid fa-underline', '底線', () => cmd('underline')),
+    h('label', { class: 'colorbtn', 'data-tip': '文字顏色（先選取文字）' }, h('i', { class: 'fa-solid fa-palette' }), color),
+    h('span', { class: 'sep' }),
+    btn('fa-regular fa-image', '插入圖片', imgPick),
+    h('span', { class: 'iconwrap' }, btn('fa-regular fa-face-smile', '插入圖示', () => (iconPop.hidden = !iconPop.hidden)), iconPop),
+    h('span', { class: 'sep' }),
+    btn('fa-solid fa-eraser', '清除選取文字的格式', () => cmd('removeFormat')),
+  );
+  return { el: h('div', { class: 'rtwrap' }, bar, ed), paint };
+}
+
+function card(s, i) {
+  const stage = h('div', { class: 'stage' });
+  const wrap = h('div', { class: 'pv' }, stage, h('div', { class: 'handles' }));
+  const draw = () => preview(stage, s);
+  const refresh = () => { draw(); requestAnimationFrame(() => attachDividers(wrap, stage, s, draw)); };
+
+  const enabled = input(s, 'enabled', { type: 'checkbox' }, () => el.classList.toggle('off', !s.enabled));
+  const grip = h('span', { class: 'grip', 'data-tip': '按住拖曳調整順序' }, h('i', { class: 'fa-solid fa-grip-vertical' }));
+  const isVid = s.type === 'image' && Signage.isVideo(s.images[0]);
+  const dur = h('input', { type: 'number', min: 0, max: 3600, class: 'dur', value: s.duration || '',
+    placeholder: isVid ? '播完' : String(state.settings.interval || 8),
+    title: isVid ? '停留秒數（留空＝影片播完才換）' : '停留秒數（留空＝用預設）',
+    oninput: (e) => { s.duration = Math.max(0, Number(e.target.value) || 0); scheduleSave(); } });
+  const top = h('div', { class: 'top' },
+    grip,
+    h('span', { class: 'tag t-' + s.type }, `#${i + 1} ${TYPE_NAME[s.type]}`),
+    h('label', { class: 'switch' }, enabled, ' 播放'),
+    h('label', { class: 'durwrap', title: dur.title }, h('i', { class: 'fa-regular fa-clock' }), dur, '秒'),
+    (state.settings.widgets || []).some((w) => w.type === 'ticker' && w.enabled !== false)
+      ? h('label', { class: 'switch', 'data-tip': '這一頁是否顯示跑馬燈' },
+          h('input', { type: 'checkbox', checked: !s.noTicker, onchange: (e) => { s.noTicker = !e.target.checked; scheduleSave(); } }), h('i', { class: 'fa-solid fa-arrows-left-right' }))
+      : null,
+    h('span', { class: 'sp' }),
+    ibtn('fa-regular fa-copy', '複製這一頁', () => { state.slides.splice(i + 1, 0, { ...structuredClone(s), id: uid() }); renderList(); scheduleSave(); }),
+    ibtn('fa-regular fa-trash-can', '刪除這一頁', () => { if (confirm('確定刪除這一頁？')) { state.slides.splice(i, 1); renderList(); scheduleSave(); } }, 'danger'),
+  );
+
+  const common = [
+    field('底色', input(s, 'bg', { type: 'color' }, refresh)),
+  ];
+  const fitSel = () => field('圖片顯示', input(s, 'fit', { type: 'select', options: [['cover', '填滿（可能裁切）'], ['contain', '完整顯示（留邊）']] }, refresh));
+
+  let fields;
+  if (s.type === 'web') {
+    const urlIn = input(s, 'url', { placeholder: 'https://…' });
+    urlIn.addEventListener('change', refresh);
+    fields = [
+      field('網址', urlIn, true),
+      h('div', { class: 'row' },
+        field('縮放 %', input(s, 'zoom', { type: 'number', min: 25, max: 300, step: 5 }, refresh))),
+      h('p', { class: 'note', style: 'margin:0' }, '網頁需要大屏能上網；離線時會自動跳過。部分網站（Google、Facebook、YouTube 主站等）禁止被嵌入，預覽若是空白就是被擋。'),
+    ];
+  } else if (s.type === 'text') {
+    const openIt = () => openDesigner(s, (ns) => { state.slides[i] = ns; renderList(); scheduleSave(); });
+    stage.addEventListener('dblclick', openIt);
+    stage.style.cursor = 'pointer';
+    fields = [
+      h('div', { class: 'row', style: 'align-items:center' },
+        h('button', { class: 'primary', onclick: openIt }, h('i', { class: 'fa-solid fa-pen-ruler' }), ' 編輯設計'),
+        h('span', { class: 'note', style: 'margin:0' }, `${(s.els || []).length || 1} 個元素 · 雙擊預覽也能開啟`)),
+    ];
+  } else {
+    s.weights = s.images.map((_, k) => (s.weights && s.weights[k]) || 1);
+    const thumbs = h('div', { class: 'thumbs' }, s.images.map((u, k) => h('div', { class: 'tw' },
+      h('div', { class: 't' },
+        Signage.isVideo(u) ? h('video', { src: u, muted: true }) : h('img', { src: u }),
+        h('button', { 'data-tip': '移除這張', 'aria-label': '移除這張', onclick: () => { s.images.splice(k, 1); s.weights.splice(k, 1); if (s.images.length === 1) s.type = 'image'; if (!s.images.length) state.slides.splice(i, 1); renderList(); scheduleSave(); } }, h('i', { class: 'fa-solid fa-xmark' }))),
+      s.type === 'grid' ? h('div', { class: 'tctl' },
+        h('span', { class: 'bigtag' }, s.layout === 'big' && k === 0 ? '大圖' : `第 ${k + 1} 張`)) : null)));
+    // 縮圖拖曳換位置
+    if (s.type === 'grid') [...thumbs.children].forEach((tw, k) => {
+      tw.draggable = true; tw.title = '拖曳調整位置';
+      tw.addEventListener('dragstart', (e) => { e.stopPropagation(); thumbDrag = { s, k }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); tw.classList.add('dragging'); });
+      tw.addEventListener('dragend', () => { tw.classList.remove('dragging'); thumbDrag = null; });
+      tw.addEventListener('dragover', (e) => { if (thumbDrag && thumbDrag.s === s) { e.preventDefault(); e.stopPropagation(); tw.classList.add('over'); } });
+      tw.addEventListener('dragleave', () => tw.classList.remove('over'));
+      tw.addEventListener('drop', (e) => {
+        if (!thumbDrag || thumbDrag.s !== s) return;
+        e.preventDefault(); e.stopPropagation();
+        const from = thumbDrag.k; thumbDrag = null;
+        if (from === k) return renderList();
+        const [im] = s.images.splice(from, 1); s.images.splice(k, 0, im);
+        const [w] = s.weights.splice(from, 1); s.weights.splice(k, 0, w);
+        renderList(); scheduleSave();
+      });
+    });
+    const presets = s.type === 'grid' && s.layout !== 'grid' ? h('div', { class: 'row presets', style: 'align-items:center' },
+      h('span', { class: 'note', style: 'margin:0' }, '在上方預覽拖曳白色邊界線調整大小'),
+      ibtn('fa-solid fa-equals', '恢復等分', () => { s.weights = s.images.map(() => 1); s.bigRatio = 60; renderList(); scheduleSave(); }),
+      ibtn('fa-regular fa-floppy-disk', '存成版型', () => saveTemplate(s))) : null;
+    const T = state.settings.templates || [];
+    const tplSel = s.type === 'grid' && T.length ? field('套用版型', h('select', { onchange: (e) => {
+      const t = T.find((x) => x.id === e.target.value); if (!t) return;
+      applyTemplate(s, t); renderList(); scheduleSave();
+    } }, h('option', { value: '' }, '— 選擇 —'), ...T.map((t) => h('option', { value: t.id }, t.name)))) : null;
+    const addMore = h('button', { class: 'small', onclick: () => {
+      const f = h('input', { type: 'file', accept: 'image/*', multiple: true });
+      f.onchange = async () => {
+        const urls = await upload(f.files);
+        if (!urls.length) return;
+        if (s.type === 'image') { s.type = 'grid'; s.layout = 'auto-dir'; s.gap = s.gap ?? 0.5; s.bigRatio = 60; }
+        s.images.push(...urls); s.weights = [...(s.weights || []), ...urls.map(() => 1)]; renderList(); scheduleSave();
+      };
+      f.click();
+    } }, h('i', { class: 'fa-solid fa-plus' }), s.type === 'image' ? ' 再加圖（變成切割）' : ' 加圖片');
+    fields = [
+      h('div', { class: 'row' }, thumbs, addMore),
+      presets,
+      h('div', { class: 'row' },
+        fitSel(), ...common,
+        s.type === 'grid' ? field('切割方式', input(s, 'layout', { type: 'select', options: LAYOUTS }, () => renderList())) : null,
+        tplSel,
+        s.type === 'grid' ? field('間距', input(s, 'gap', { type: 'range', min: 0, max: 5, step: 0.25 }, refresh)) : null,
+      ),
+    ];
+  }
+
+  const el = h('div', { class: 'card' + (s.enabled === false ? ' off' : '') }, wrap, h('div', { class: 'body' }, top, ...fields));
+  el._refresh = refresh;
+  // 按住把手拖曳卡片換順序
+  grip.addEventListener('mousedown', () => (el.draggable = true));
+  grip.addEventListener('touchstart', () => (el.draggable = true), { passive: true });
+  el.addEventListener('dragstart', (e) => { if (!el.draggable) return; cardDrag = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); requestAnimationFrame(() => el.classList.add('dragging')); });
+  el.addEventListener('dragend', () => { el.draggable = false; el.classList.remove('dragging'); cardDrag = null; document.querySelectorAll('.card.over').forEach((c) => c.classList.remove('over')); });
+  el.addEventListener('dragover', (e) => { if (cardDrag == null) return; e.preventDefault(); el.classList.add('over'); });
+  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove('over'); });
+  el.addEventListener('drop', (e) => {
+    if (cardDrag == null) return;
+    e.preventDefault();
+    const from = cardDrag; cardDrag = null;
+    if (from !== i) { const [m] = state.slides.splice(from, 1); state.slides.splice(i, 0, m); scheduleSave(); }
+    renderList();
+  });
+  return el;
+}
+
+function renderList() {
+  const list = $('#list');
+  const playing = state.slides.filter(Signage.isPlayable).length;
+  const min = state.settings.minSlides;
+  $('#count').textContent = `（播放中 ${playing} 頁` + (playing < min ? `，自動補 ${min - playing} 頁純色）` : '）');
+  if (!state.slides.length) { list.replaceChildren(h('div', { class: 'empty' }, '還沒有內容，大屏目前顯示彩條測試圖。')); return; }
+  const cards = state.slides.map(card);
+  list.replaceChildren(...cards);
+  cards.forEach((c) => c._refresh());
+}
+
+// ---------- 畫面資訊 ----------
+const W_TYPES = { clock: ['fa-regular fa-clock', '時鐘'], date: ['fa-regular fa-calendar', '日期'], weather: ['fa-solid fa-cloud-sun', '天氣'],
+  text: ['fa-solid fa-font', '文字'], ticker: ['fa-solid fa-arrows-left-right', '跑馬燈'] };
+const W_POS = [['tl', '左上'], ['tc', '上方置中'], ['tr', '右上'], ['bl', '左下'], ['bc', '下方置中'], ['br', '右下']];
+let wWeather = {};
+const TZS = [['', '本機時區（大屏電腦）'], ['Asia/Taipei', '台北 UTC+8'], ['Asia/Shanghai', '上海 UTC+8'], ['Asia/Hong_Kong', '香港 UTC+8'],
+  ['Asia/Singapore', '新加坡 UTC+8'], ['Asia/Tokyo', '東京 UTC+9'], ['Asia/Seoul', '首爾 UTC+9'], ['Asia/Bangkok', '曼谷 UTC+7'],
+  ['Asia/Ho_Chi_Minh', '胡志明市 UTC+7'], ['Asia/Kolkata', '印度 UTC+5:30'], ['Asia/Dubai', '杜拜 UTC+4'], ['Europe/London', '倫敦'],
+  ['Europe/Paris', '巴黎'], ['Europe/Berlin', '柏林'], ['America/New_York', '紐約'], ['America/Chicago', '芝加哥'],
+  ['America/Los_Angeles', '洛杉磯'], ['America/Toronto', '多倫多'], ['America/Sao_Paulo', '聖保羅'], ['Australia/Sydney', '雪梨'],
+  ['Pacific/Auckland', '奧克蘭'], ['UTC', 'UTC 世界協調時間']];
+async function fetchPreviewWeather() {
+  for (const w of state.settings.widgets || []) {
+    if (w.type !== 'weather') continue;
+    const k = `${w.lat},${w.lon}`;
+    if (wWeather[k]) continue;
+    wWeather[k] = { temp: 22, code: 1 }; // 示意
+    try {
+      const j = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${w.lat}&longitude=${w.lon}&current=temperature_2m,weather_code&timezone=auto`).then((r) => r.json());
+      wWeather[k] = { temp: j.current.temperature_2m, code: j.current.weather_code };
+    } catch {}
+  }
+  drawWPreview();
+}
+function drawWPreview() {
+  const st = $('#wPreview');
+  st.style.aspectRatio = aspectOf();
+  const first = Signage.buildPlaylist(state)[0];
+  const slide = first ? Signage.renderSlide(first) : h('div', { class: 'slide', style: 'background:#0b3d91' });
+  const layer = h('div');
+  st.replaceChildren(slide, layer);
+  requestAnimationFrame(() => Signage.fitText(slide));
+  Signage.renderWidgets(layer, state.settings, wWeather);
+}
+function renderWidgetsTab() {
+  const S = state.settings;
+  S.widgets = S.widgets || [];
+  const changed = () => { drawWPreview(); };
+  $('#wAdd').replaceChildren(...Object.entries(W_TYPES).map(([t, [icon, name]]) => h('button', { class: 'small', onclick: () => {
+    const w = { id: uid(), type: t, enabled: true, pos: { clock: 'tr', date: 'tr', weather: 'tl', text: 'tl', ticker: 'bc' }[t], size: t === 'ticker' ? 4.5 : 4,
+      color: '#ffffff', bg: '#000000', bgAlpha: t === 'ticker' ? 0.6 : 0.45, seconds: false, logo: '', text: t === 'ticker' ? '歡迎光臨\n這裡輸入跑馬燈文字，一行一則' : (t === 'text' ? '店名或標語' : ''),
+      speed: 8, city: '台北', lat: 25.05, lon: 121.53 };
+    S.widgets.push(w); renderWidgetsTab(); fetchPreviewWeather(); scheduleSave();
+  } }, h('i', { class: icon }), ' ' + name)));
+  $('#wList').replaceChildren(S.widgets.length ? '' : h('div', { class: 'empty' }, '還沒有畫面資訊，按上方按鈕新增。'),
+    ...S.widgets.map((w, i) => {
+      const [icon, name] = W_TYPES[w.type];
+      const extra = [];
+      if (w.type === 'clock' || w.type === 'date') {
+        const now = (f) => f(Signage.partsIn(w.tz));
+        const fmts = w.type === 'clock'
+          ? [['hm', '24 小時 時:分'], ['hms', '24 小時 時:分:秒'], ['ampm-zh', '上午 / 下午'], ['ampm-en', 'AM / PM']]
+          : [['ymd-w', '年/月/日（週）'], ['zh-full', '中文完整'], ['zh-md', '月日（週）'], ['roc', '民國'], ['iso', 'YYYY-MM-DD'], ['md', '月/日'], ['en', '英文'], ['dt', '日期＋時間']];
+        const F = w.type === 'clock' ? Signage.CLOCK_FMT : Signage.DATE_FMT;
+        if (!w.fmt) w.fmt = w.type === 'clock' ? (w.seconds ? 'hms' : 'hm') : 'ymd-w';
+        extra.push(field('格式', input(w, 'fmt', { type: 'select', options: fmts.map(([k, n]) => [k, `${n}　${now(F[k])}`]) }, changed)));
+        extra.push(field('時區', input(w, 'tz', { type: 'select', options: TZS }, () => { renderWidgetsTab(); })));
+        extra.push(field('標籤（可留空）', input(w, 'label', { placeholder: '例如：台北、東京' }, changed)));
+      }
+      if (w.type === 'text') extra.push(field('文字', input(w, 'text', { placeholder: '輸入文字' }, changed), true));
+      if (w.type === 'ticker') {
+        extra.push(field('跑馬燈內容（一行一則）', input(w, 'text', { type: 'textarea', rows: 3, placeholder: '例如：\n全館八折\n營業時間 10:00–22:00' }, changed), true));
+        extra.push(field('速度', input(w, 'speed', { type: 'range', min: 2, max: 30, step: 1 }, changed)));
+        const pickLogo = () => {
+          const f = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp' });
+          f.onchange = async () => { const [u] = await upload(f.files); if (u) { w.logo = u; renderWidgetsTab(); scheduleSave(); } };
+          f.click();
+        };
+        extra.push(h('div', { class: 'field' }, h('span', {}, '區隔 LOGO'), h('div', { class: 'row', style: 'gap:6px;align-items:center' },
+          w.logo ? h('img', { src: w.logo, class: 'logoimg' }) : h('span', { class: 'note', style: 'margin:0' }, '未設定（用圓點）'),
+          ibtn('fa-solid fa-upload', w.logo ? '更換 LOGO' : '上傳 LOGO（建議去背 PNG）', pickLogo),
+          w.logo ? ibtn('fa-solid fa-xmark', '移除 LOGO', () => { w.logo = ''; renderWidgetsTab(); scheduleSave(); }) : null)));
+      }
+      if (w.type === 'weather') {
+        const q = h('input', { type: 'text', value: w.city, placeholder: '輸入城市，如 台中' });
+        const results = h('select', { hidden: true, onchange: (e) => {
+          const r = results._data[e.target.value]; if (!r) return;
+          Object.assign(w, { city: r.name, lat: +r.latitude.toFixed(2), lon: +r.longitude.toFixed(2) });
+          q.value = r.name; results.hidden = true; fetchPreviewWeather(); scheduleSave();
+        } });
+        const search = async () => {
+          try {
+            const j = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.value)}&count=6&language=zh`).then((r) => r.json());
+            results._data = j.results || [];
+            results.replaceChildren(h('option', { value: '' }, results._data.length ? '選擇地點…' : '找不到'), ...results._data.map((r, k) => h('option', { value: k }, `${r.name}（${[r.admin1, r.country].filter(Boolean).join('、')}）`)));
+            results.hidden = false;
+          } catch { alert('查詢地點需要網路'); }
+        };
+        q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+        extra.push(h('div', { class: 'field grow' }, h('span', {}, `地點（目前：${w.city || '未設定'}）`),
+          h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, q, ibtn('fa-solid fa-magnifying-glass', '搜尋地點', search)), results));
+      }
+      return h('div', { class: 'wrow' + (w.enabled === false ? ' off' : '') },
+        h('div', { class: 'top' },
+          h('span', { class: 'tag' }, h('i', { class: icon }), ' ' + name),
+          h('label', { class: 'switch' }, input(w, 'enabled', { type: 'checkbox' }, () => { renderWidgetsTab(); }), ' 顯示'),
+          h('span', { class: 'sp' }),
+          ibtn('fa-regular fa-trash-can', '刪除', () => { S.widgets.splice(i, 1); renderWidgetsTab(); scheduleSave(); }, 'danger')),
+        h('div', { class: 'row' },
+          w.type === 'ticker'
+            ? field('位置', input(w, 'pos', { type: 'select', options: [['bc', '下方（橫向）'], ['tc', '上方（橫向）'], ['lc', '左邊（直向）'], ['rc', '右邊（直向）']] }, changed))
+            : field('位置', input(w, 'pos', { type: 'select', options: W_POS }, changed)),
+          field('大小', input(w, 'size', { type: 'range', min: 1.5, max: 15, step: 0.25 }, changed)),
+          field('文字色', input(w, 'color', { type: 'color' }, changed)),
+          field('底色', input(w, 'bg', { type: 'color' }, changed)),
+          field('底色透明度', input(w, 'bgAlpha', { type: 'range', min: 0, max: 1, step: 0.05 }, changed)),
+          ...extra));
+    }));
+  drawWPreview();
+}
+
+// ---------- 設定 ----------
+function renderSettings() {
+  const S = state.settings;
+  const relist = () => renderList();
+  $('#settings').replaceChildren(
+    field('每頁秒數', input(S, 'interval', { type: 'number', min: 1, max: 3600 })),
+    field('轉場效果', input(S, 'effect', { type: 'select', options: [['fade', '淡入淡出'], ['slide', '左右滑動'], ['zoom', '縮放淡入'], ['wipe', '擦除'], ['blur', '模糊淡入'], ['flip', '翻轉'], ['rise', '由下升起'], ['random', '隨機（每次不同）'], ['none', '直接切換']] })),
+    h('label', { class: 'field' }, h('span', {}, '圖片動態'), h('label', {}, input(S, 'kenburns', { type: 'checkbox' }), ' 圖片緩慢推移放大')),
+    field('轉場秒數', input(S, 'transition', { type: 'number', min: 0, max: 5, step: 0.1 })),
+    h('label', { class: 'field' }, h('span', {}, '順序'), h('label', {}, input(S, 'shuffle', { type: 'checkbox' }), ' 隨機播放')),
+    field('開機測試圖秒數（0=不顯示）', input(S, 'bootTest', { type: 'number', min: 0, max: 120 })),
+    field('大屏名稱（測試圖上）', input(S, 'screenName', { placeholder: '大屏 1' })),
+    field('大屏顯示語言', Object.assign(input(S, 'lang', { type: 'select', options: I18N.LANGS }), { value: S.lang || 'zh-TW' })),
+  );
+  renderSize();
+  renderFiller();
+  renderTemplates();
+}
+
+const SIZE_PRESETS = [[1920, 1080, 'Full HD 橫'], [3840, 2160, '4K 橫'], [1080, 1920, 'Full HD 直'], [1920, 540, 'LED 長條'], [1280, 720, '720p']];
+function renderSize() {
+  const S = state.settings;
+  const redraw = () => { renderList(); renderFiller(); renderTemplates(); hint(); };
+  const hint = () => {
+    $('#sizeHint').textContent = S.sizeMode === 'custom'
+      ? `大屏會在畫面左上角起算 (${S.outX}, ${S.outY}) 的位置，顯示 ${S.outW} × ${S.outH} 像素的輪播區。建議素材尺寸：${S.outW} × ${S.outH}。`
+      : '輪播會自動填滿大屏整個畫面（任何解析度、橫式或直式都可以）。下方的「預覽比例」只影響後台預覽的形狀。';
+  };
+  const custom = S.sizeMode === 'custom';
+  $('#size').replaceChildren(
+    field('模式', input(S, 'sizeMode', { type: 'select', options: [['full', '全螢幕（自動符合大屏）'], ['custom', '自訂像素大小']] }, () => { renderSize(); redraw(); })),
+    custom ? field('寬 px', input(S, 'outW', { type: 'number', min: 16, max: 16384 }, redraw)) : null,
+    custom ? field('高 px', input(S, 'outH', { type: 'number', min: 16, max: 16384 }, redraw)) : null,
+    custom ? field('離左邊 px', input(S, 'outX', { type: 'number', min: 0, max: 16384 })) : null,
+    custom ? field('離上面 px', input(S, 'outY', { type: 'number', min: 0, max: 16384 })) : null,
+    custom ? h('div', { class: 'field' }, h('span', {}, '常用'), h('div', { class: 'row', style: 'gap:4px' },
+      SIZE_PRESETS.map(([w, hh, n]) => h('button', { class: 'small', onclick: () => { Object.assign(S, { outW: w, outH: hh }); renderSize(); redraw(); scheduleSave(); } }, `${n} ${w}×${hh}`)))) : null,
+    !custom ? field('預覽比例', input(S, 'aspect', { type: 'select', options: [['16/9', '16:9 橫式'], ['9/16', '9:16 直式'], ['4/3', '4:3'], ['21/9', '21:9 超寬'], ['32/9', '32:9 雙拼']] }, redraw)) : null,
+  );
+  hint();
+}
+
+function renderFiller() {
+  const S = state.settings;
+  const pv = () => preview($('#fillerPreview'), { type: 'text', bg: S.fillerColors[0] || '#000', color: S.fillerTextColor, title: S.fillerTitle, body: S.fillerBody, fontSize: S.fillerFontSize, align: 'center' });
+  const colorsEl = h('div', { class: 'colors' },
+    S.fillerColors.map((c, i) => {
+      const o = { v: c };
+      const inp = input(o, 'v', { type: 'color' }, () => { S.fillerColors[i] = o.v; pv(); });
+      return h('span', { class: 'c' }, inp, S.fillerColors.length > 1 ? h('button', { 'data-tip': '移除顏色', 'aria-label': '移除顏色', onclick: () => { S.fillerColors.splice(i, 1); renderFiller(); scheduleSave(); } }, h('i', { class: 'fa-solid fa-xmark' })) : null);
+    }),
+    ibtn('fa-solid fa-plus', '新增顏色', () => { S.fillerColors.push('#333333'); renderFiller(); scheduleSave(); }),
+  );
+  $('#filler').replaceChildren(
+    field('最少頁數', input(S, 'minSlides', { type: 'number', min: 0, max: 50 }, () => renderList())),
+    h('div', { class: 'field' }, h('span', {}, '底色（可多個輪流）'), colorsEl),
+    field('文字色', input(S, 'fillerTextColor', { type: 'color' }, pv)),
+    field('字級', input(S, 'fillerFontSize', { type: 'range', min: 4, max: 40, step: 0.5 }, pv)),
+    field('補位頁標題', input(S, 'fillerTitle', { placeholder: '例如：歡迎光臨' }, pv), true),
+    field('補位頁內文', input(S, 'fillerBody', { placeholder: '可留空' }, pv), true),
+  );
+  pv();
+}
+
+// 分頁切換
+document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== b.dataset.tab));
+  if (b.dataset.tab === 'content') renderList();
+  if (b.dataset.tab === 'filler') renderFiller();
+  if (b.dataset.tab === 'tpl') renderTemplates();
+  if (b.dataset.tab === 'widgets') { renderWidgetsTab(); fetchPreviewWeather(); }
+}));
+
+let resizeT;
+window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => state && renderList(), 200); });
+
+// ---------- 啟動 ----------
+// ---------- 登入 ----------
+// ---------- 共用：密碼輸入框（可顯示 / 隱藏）與強度 ----------
+const TITLE_MAIN = '發佈後台 | NovaScreen 星耀視界';
+function setTitle(t) { try { window.I18N && I18N.setTitle ? I18N.setTitle(t) : (document.title = t); } catch { document.title = t; } }
+function pwInput(placeholder, autocomplete) {
+  const inp = h('input', { type: 'password', placeholder, autocomplete, class: 'pw-in' });
+  const eye = h('button', { type: 'button', class: 'pw-eye', 'aria-label': '顯示密碼', 'data-tip': '顯示密碼', tabIndex: -1, onclick: () => {
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    eye.replaceChildren(h('i', { class: show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye' }));
+    eye.dataset.tip = show ? '隱藏密碼' : '顯示密碼';
+    inp.focus();
+  } }, h('i', { class: 'fa-regular fa-eye' }));
+  const wrap = h('div', { class: 'pw' }, h('i', { class: 'fa-solid fa-lock pw-ic' }), inp, eye);
+  wrap.input = inp;
+  return wrap;
+}
+function textInput(placeholder, icon, autocomplete) {
+  const inp = h('input', { type: 'text', placeholder, autocomplete, class: 'pw-in', autocapitalize: 'off', spellcheck: false });
+  const wrap = h('div', { class: 'pw' }, h('i', { class: 'fa-solid ' + icon + ' pw-ic' }), inp);
+  wrap.input = inp;
+  return wrap;
+}
+function pwStrength(v) {
+  let n = 0;
+  if (v.length >= 6) n++; if (v.length >= 10) n++;
+  if (/[a-z]/.test(v) && /[A-Z]/.test(v)) n++; if (/\d/.test(v)) n++; if (/[^\w]/.test(v)) n++;
+  return v.length < 6 ? 0 : n <= 2 ? 1 : n <= 3 ? 2 : 3;
+}
+function strengthMeter(inp) {
+  const bar = h('div', { class: 'pw-meter' }, h('i'), h('i'), h('i'));
+  const txt = h('span', { class: 'pw-mtxt' }, '至少 6 個字');
+  const upd = () => {
+    const lv = inp.value ? pwStrength(inp.value) : -1;
+    bar.dataset.lv = lv;
+    txt.textContent = lv < 0 ? '至少 6 個字' : ['太短（至少 6 個字）', '強度：弱', '強度：中', '強度：強'][lv];
+  };
+  inp.addEventListener('input', upd);
+  return h('div', { class: 'pw-strength' }, bar, txt);
+}
+const busy = (btn, on) => { btn.disabled = on; btn.classList.toggle('loading', on); };
+
+// ---------- 登入 ----------
+// 載入畫面：至少顯示一下子，避免一閃而過
+const splashStart = Date.now();
+function hideSplash() {
+  const sp = $('#splash');
+  if (!sp || sp.classList.contains('out')) return;
+  setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); }, Math.max(0, 700 - (Date.now() - splashStart)));
+}
+setTimeout(hideSplash, 8000); // 保險：最多 8 秒
+
+function showLogin(mode) {
+  hideSplash();
+  if ($('#login')) return;
+  setTitle(mode === 'setup' ? '建立管理帳號 | NovaScreen 星耀視界' : '登入 | NovaScreen 星耀視界');
+  const user = textInput('帳號', 'fa-user', 'username');
+  const pw = pwInput('密碼', mode === 'setup' ? 'new-password' : 'current-password');
+  const pw2 = mode === 'setup' ? pwInput('再輸入一次密碼', 'new-password') : null;
+  const meter = mode === 'setup' ? strengthMeter(pw.input) : null;
+  const msg = h('p', { class: 'lerr', role: 'alert' });
+  const btn = h('button', { class: 'primary', type: 'submit' }, h('i', { class: 'fa-solid fa-right-to-bracket' }), mode === 'setup' ? ' 建立並進入' : ' 登入');
+  const card = h('form', { class: 'lcard', onsubmit: async (e) => {
+    e.preventDefault(); msg.textContent = '';
+    const u = user.input.value.trim();
+    if (!u) { msg.textContent = '請輸入帳號'; user.input.focus(); return; }
+    if (!pw.input.value) { msg.textContent = '請輸入密碼'; pw.input.focus(); return; }
+    if (pw2 && pw.input.value !== pw2.input.value) { msg.textContent = '兩次輸入的密碼不一樣'; pw2.input.select(); return; }
+    busy(btn, true);
+    try {
+      const r = await fetch(mode === 'setup' ? '/api/setup' : '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: pw.input.value }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      setToken(j.token);
+      $('#login').classList.add('out');
+      setTimeout(() => { $('#login')?.remove(); setTitle(TITLE_MAIN); boot(); }, 280);
+    } catch (err) {
+      msg.textContent = err.message; card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake'); pw.input.select();
+    } finally { busy(btn, false); }
+  } },
+    h('div', { class: 'lbrand' }, h('span', { class: 'logo big' }, h('img', { src: '/logo.png', alt: '', onerror: (e) => e.target.remove() }), h('i'), h('i'), h('i')),
+      h('span', { class: 'bname' }, 'NovaScreen', h('em', {}, '星耀視界'))),
+    h('h2', {}, mode === 'setup' ? '第一次使用：建立管理帳號' : '登入發佈後台'),
+    h('p', { class: 'sub' }, mode === 'setup' ? '這個帳號可以管理大屏內容，之後也能再新增同事的帳號。' : '請輸入帳號與密碼。'),
+    user, pw, meter, pw2, msg, btn);
+  document.body.appendChild(h('div', { id: 'login', class: 'login' }, card));
+  user.input.focus();
+}
+
+// ---------- 第一次登入：強制變更密碼 ----------
+function showForceChange() {
+  hideSplash();
+  if ($('#login')) return;
+  setTitle('變更密碼 | NovaScreen 星耀視界');
+  const nw = pwInput('新密碼（至少 6 個字）', 'new-password');
+  const nw2 = pwInput('再輸入一次新密碼', 'new-password');
+  const msg = h('p', { class: 'lerr', role: 'alert' });
+  const btn = h('button', { class: 'primary', type: 'submit' }, h('i', { class: 'fa-solid fa-key' }), ' 設定新密碼並進入');
+  const card = h('form', { class: 'lcard', onsubmit: async (e) => {
+    e.preventDefault(); msg.textContent = '';
+    if (nw.input.value.length < 6) { msg.textContent = '新密碼至少 6 個字'; nw.input.focus(); return; }
+    if (nw.input.value !== nw2.input.value) { msg.textContent = '兩次輸入的新密碼不一樣'; nw2.input.select(); return; }
+    busy(btn, true);
+    try {
+      const r = await fetch('/api/password', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token }, body: JSON.stringify({ password: nw.input.value }) });
+      const j = await r.json();
+      if (r.status === 401) { setToken(''); $('#login').remove(); return showLogin('login'); }
+      if (!r.ok) throw new Error(j.error);
+      setToken(j.token);
+      $('#login').classList.add('out');
+      setTimeout(() => { $('#login')?.remove(); setTitle(TITLE_MAIN); boot(); }, 280);
+    } catch (err) {
+      msg.textContent = err.message; card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+    } finally { busy(btn, false); }
+  } },
+    h('div', { class: 'lbrand' }, h('span', { class: 'logo big' }, h('img', { src: '/logo.png', alt: '', onerror: (e) => e.target.remove() }), h('i'), h('i'), h('i')),
+      h('span', { class: 'bname' }, 'NovaScreen', h('em', {}, '星耀視界'))),
+    h('div', { class: 'lstep' }, h('i', { class: 'fa-solid fa-shield-halved' })),
+    h('h2', {}, '第一次登入，請設定新密碼'),
+    h('p', { class: 'sub' }, `帳號「${me}」目前使用的是預設密碼。為了安全，設定自己的新密碼後才能開始使用。`),
+    nw, strengthMeter(nw.input), nw2, msg, btn,
+    h('button', { type: 'button', class: 'linkbtn', onclick: logout }, h('i', { class: 'fa-solid fa-right-from-bracket' }), ' 改用其他帳號登入'));
+  document.body.appendChild(h('div', { id: 'login', class: 'login' }, card));
+  nw.input.focus();
+}
+
+// ---------- 大屏鎖定 ----------
+let locked = true;
+function drawLock() {
+  const b = $('#lockBtn');
+  b.className = 'lockbtn ' + (locked ? 'on' : 'off');
+  b.innerHTML = locked ? '<i class="fa-solid fa-lock"></i> 大屏已鎖定' : '<i class="fa-solid fa-lock-open"></i> 已解除鎖定';
+  b.dataset.tip = locked ? '鎖定中：大屏播放視窗關掉會自動重開。按這裡解除，才能關閉大屏網站' : '已解除：現在可以關閉大屏網站（Alt+F4）。按這裡重新鎖定';
+}
+async function toggleLock() {
+  if (locked && !confirm('解除鎖定後，大屏的播放視窗就可以被關閉。\n確定解除？')) return;
+  try { const r = await api('/api/lock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locked: !locked }) }); locked = r.locked; drawLock(); }
+  catch (e) { setStatus(e.message, 'err'); }
+}
+
+// ---------- 帳號 ----------
+let me = '';
+function renderAccount() {
+  const old = pwInput('目前密碼', 'current-password');
+  const nw = pwInput('新密碼', 'new-password');
+  const nw2 = pwInput('再輸入一次新密碼', 'new-password');
+  const msg = h('p', { class: 'fmsg', role: 'status' });
+  const say = (t, ok) => { msg.className = 'fmsg ' + (ok ? 'ok' : 'err'); msg.replaceChildren(h('i', { class: ok ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-exclamation' }), ' ' + t); };
+  const btn = h('button', { class: 'primary', type: 'submit' }, h('i', { class: 'fa-solid fa-key' }), ' 變更密碼');
+  const pwForm = h('form', { class: 'acard', onsubmit: async (e) => {
+    e.preventDefault(); msg.textContent = ''; msg.className = 'fmsg';
+    if (!old.input.value) return say('請輸入目前密碼'), old.input.focus();
+    if (nw.input.value.length < 6) return say('新密碼至少 6 個字'), nw.input.focus();
+    if (nw.input.value !== nw2.input.value) return say('兩次輸入的新密碼不一樣'), nw2.input.select();
+    if (nw.input.value === old.input.value) return say('新密碼不能和目前密碼一樣'), nw.input.select();
+    busy(btn, true);
+    try {
+      const j = await api('/api/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ old: old.input.value, password: nw.input.value }) });
+      setToken(j.token);
+      [old, nw, nw2].forEach((x) => (x.input.value = ''));
+      nw.input.dispatchEvent(new Event('input'));
+      say('密碼已更新，其他裝置需要重新登入', true);
+    } catch (err) { say(err.message); }
+    finally { busy(btn, false); }
+  } },
+    h('div', { class: 'ahead' }, h('span', { class: 'avatar' }, h('i', { class: 'fa-solid fa-user' })),
+      h('div', {}, h('b', {}, me || '—'), h('span', { class: 'note', style: 'margin:0;display:block' }, '目前登入的帳號')),
+      h('span', { class: 'sp' }),
+      h('button', { type: 'button', class: 'small', onclick: logout }, h('i', { class: 'fa-solid fa-right-from-bracket' }), ' 登出')),
+    h('h3', {}, '變更密碼'),
+    h('label', { class: 'field' }, h('span', {}, '目前密碼'), old),
+    h('label', { class: 'field' }, h('span', {}, '新密碼'), nw, strengthMeter(nw.input)),
+    h('label', { class: 'field' }, h('span', {}, '確認新密碼'), nw2),
+    msg, btn);
+
+  // 帳號清單
+  const list = h('div', { class: 'ulist' });
+  const umsg = h('p', { class: 'fmsg', role: 'status' });
+  const usay = (t, ok) => { umsg.className = 'fmsg ' + (ok ? 'ok' : 'err'); umsg.replaceChildren(h('i', { class: ok ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-exclamation' }), ' ' + t); };
+  const nu = textInput('新帳號名稱', 'fa-user-plus', 'off');
+  const addBtn = h('button', { type: 'submit' }, h('i', { class: 'fa-solid fa-plus' }), ' 新增帳號');
+  const drawUsers = (users, fixed) => list.replaceChildren(...users.map((x) => typeof x === 'string' ? { name: x } : x).map(({ name: u, mustChange: mc }) => h('div', { class: 'urow' + (u === me ? ' me' : '') },
+    h('span', { class: 'avatar sm' }, h('i', { class: 'fa-solid fa-user' })), h('span', { class: 'uname' }, u),
+    u === me ? h('span', { class: 'chip' }, '你') : null,
+    mc ? h('span', { class: 'chip warn', 'data-tip': '下次登入時必須變更密碼' }, '尚未變更密碼') : null,
+    h('span', { class: 'sp' }),
+    !fixed && u !== me ? ibtn('fa-solid fa-rotate-left', '重設為預設密碼', async () => {
+      if (!confirm(`把「${u}」的密碼重設為預設密碼？\n對方下次登入時必須重新設定密碼。`)) return;
+      try { const j = await api('/api/users?u=' + encodeURIComponent(u), { method: 'PATCH' }); drawUsers(j.users); usay(`已重設「${u}」的密碼`, true); } catch (err) { usay(err.message); }
+    }) : null,
+    !fixed && u !== me ? ibtn('fa-regular fa-trash-can', '刪除這個帳號', async () => {
+      if (!confirm(`確定刪除帳號「${u}」？`)) return;
+      try { const j = await api('/api/users?u=' + encodeURIComponent(u), { method: 'DELETE' }); drawUsers(j.users); usay(`已刪除「${u}」`, true); } catch (err) { usay(err.message); }
+    }, 'danger') : null)));
+  const usersCard = h('form', { class: 'acard', onsubmit: async (e) => {
+    e.preventDefault();
+    if (!nu.input.value.trim()) return usay('請輸入帳號名稱'), nu.input.focus();
+    busy(addBtn, true);
+    try {
+      const j = await api('/api/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: nu.input.value.trim() }) });
+      usay(`已新增「${nu.input.value.trim()}」，預設密碼 a12345678，第一次登入時需變更`, true); nu.input.value = ''; drawUsers(j.users);
+    } catch (err) { usay(err.message); }
+    finally { busy(addBtn, false); }
+  } },
+    h('h3', {}, h('i', { class: 'fa-solid fa-users' }), ' 後台帳號'),
+    h('p', { class: 'note', style: 'margin:0' }, '每位同事用自己的帳號登入，離職時刪除即可。新帳號與重設後的密碼都是預設密碼 a12345678，第一次登入時必須變更。'),
+    list,
+    h('div', { class: 'uadd' }, nu, addBtn),
+    umsg);
+  api('/api/users').then((j) => { drawUsers(j.users, j.fixed); if (j.fixed) usersCard.querySelector('.uadd').remove(); }).catch(() => {});
+  const box = $('#account');
+  box.className = 'acards';
+  box.replaceChildren(pwForm, usersCard);
+}
+// ---------- 主機位址：依目前網路狀態自動更新 ----------
+let lastInfoKey = '';
+const isIP = (h) => /^\d{1,3}(\.\d{1,3}){3}$/.test(h);
+function hostList(info) {
+  // 順序：電腦名稱（.local，不受 IP 變動影響）→ 目前連線用的 IP → 其他 IP
+  const cur = location.hostname;
+  const addrs = (info.addrs || (info.ips || []).map((ip) => ({ ip, iface: '' }))).slice()
+    .sort((a, b) => (b.ip === cur) - (a.ip === cur) || (a.virtual || 0) - (b.virtual || 0));
+  const list = [];
+  if (info.hostname) list.push({ host: info.hostname, label: '電腦名稱（IP 變了也不用改，建議給大屏使用）', icon: 'fa-solid fa-star' });
+  for (const a of addrs) {
+    const kind = a.virtual ? `虛擬網卡 / VPN（${a.iface}）` : `區域網路（${a.iface}）`;
+    list.push({ host: a.ip, label: (a.ip === cur ? '目前連線中 · ' : '') + kind, icon: a.virtual ? 'fa-solid fa-shuffle' : 'fa-solid fa-network-wired' });
+  }
+  if (!list.length || (!isIP(cur) && cur !== info.hostname && cur !== 'localhost')) list.push({ host: cur, label: '目前使用的網址', icon: 'fa-solid fa-link' });
+  return list;
+}
+function applyInfo(info) {
+  const key = JSON.stringify([info.hostname, info.addrs || info.ips, info.port]);
+  if (key === lastInfoKey) return;
+  const changed = !!lastInfoKey;
+  lastInfoKey = key;
+  const cur = location.hostname;
+  const firstLan = ((info.addrs || []).find((a) => !a.virtual) || {}).ip || (info.ips || [])[0];
+  const best = (info.ips || []).includes(cur) ? cur : (isIP(cur) || cur === 'localhost' ? firstLan || cur : cur);
+  $('#urls').replaceChildren(h('i', { class: 'fa-solid fa-display' }), '輪播網站', h('a', { href: '/', target: '_blank' }, `http://${best}:${info.port}/`));
+  renderHelpUrls(info);
+  if (changed) setStatus('主機網路位址已更新', 'ok');
+}
+async function refreshInfo() {
+  try { applyInfo(await fetch('/api/info', { cache: 'no-store' }).then((r) => r.json())); } catch {}
+}
+addEventListener('online', refreshInfo);
+addEventListener('focus', refreshInfo);
+
+function renderHelpUrls(info) {
+  const card = (icon, title, url) => {
+    const b = h('button', { type: 'button', class: 'small', onclick: async () => {
+      try { await navigator.clipboard.writeText(url); } catch { const t = h('textarea', { value: url }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+      b.replaceChildren(h('i', { class: 'fa-solid fa-check' }), ' 已複製'); setTimeout(() => b.replaceChildren(h('i', { class: 'fa-regular fa-copy' }), ' 複製'), 1500);
+    } }, h('i', { class: 'fa-regular fa-copy' }), ' 複製');
+    return h('div', { class: 'urlcard' }, h('i', { class: icon }), h('div', {}, h('b', {}, title), h('code', { title: url }, url)), b);
+  };
+  $('#helpUrls').replaceChildren(...hostList(info).map(({ host, label, icon }) => h('div', { class: 'urlgroup' },
+    h('div', { class: 'urlgroup-h' }, h('i', { class: icon }), ' ', label),
+    card('fa-solid fa-tv', '播放網址（給大屏）', `http://${host}:${info.port}/`),
+    card('fa-solid fa-user-gear', '後台網址（給管理者）', `http://${host}:${info.port}/admin`))));
+}
+
+async function logout() {
+  await fetch('/api/logout', { method: 'POST', headers: { 'X-Admin-Token': token } }).catch(() => {});
+  setToken(''); location.reload();
+}
+
+async function boot() {
+  try {
+    const a = await fetch('/api/auth', { headers: { 'X-Admin-Token': token } }).then((r) => r.json());
+    if (a.needSetup) return showLogin('setup');
+    if (!a.loggedIn) { setToken(''); return showLogin('login'); }
+    me = a.user || '';
+    if (a.mustChange) return showForceChange();
+    $('#userChip').replaceChildren(h('i', { class: 'fa-solid fa-circle-user' }), ' ' + me);
+    $('#userChip').hidden = false;
+    const [d, info, lk] = await Promise.all([api('/api/draft', { cache: 'no-store' }), fetch('/api/info').then((r) => r.json()), fetch('/api/lock').then((r) => r.json())]);
+    locked = lk.locked; drawLock(); renderAccount();
+    state = d.draft;
+    publishedVersion = d.published.version;
+    publishedJSON = JSON.stringify({ settings: d.published.settings, slides: d.published.slides });
+    // 用伺服器清理後的格式比對，避免第一次載入就顯示「未發佈」
+    publishedJSON = JSON.stringify(JSON.parse(publishedJSON));
+    applyInfo(info);
+    clearInterval(boot._info);
+    boot._info = setInterval(refreshInfo, 10e3); // 每 10 秒依目前網路狀態更新主機位址
+    renderSettings(); renderList();
+    setStatus(markDirty() ? '有尚未發佈的草稿' : '已同步', markDirty() ? '' : 'ok');
+    refreshScreens(); setInterval(refreshScreens, 5000);
+    hideSplash();
+  } catch (e) { hideSplash(); if (!$('#login')) setStatus('連不到主機：' + e.message, 'err'); }
+}
+$('#lockBtn').onclick = toggleLock;
+
+// ---------- 外觀：系統 / 淺色 / 深色 ＋ 配色 ----------
+const ACCENTS = [['nova', 'Nova 紫', 'linear-gradient(135deg,#22c3ee,#7a5cff 60%,#c44dff)'], ['ocean', '海洋藍', 'linear-gradient(135deg,#22c3ee,#1c7ed6)'],
+  ['emerald', '翡翠綠', 'linear-gradient(135deg,#3ddc97,#0f9d6b)'], ['sunset', '夕陽橘', 'linear-gradient(135deg,#ffb020,#e8590c 60%,#e03170)'], ['rose', '玫瑰粉', 'linear-gradient(135deg,#ff7eb3,#d6336c)']];
+function getPref(k, d) { try { return localStorage.getItem(k) || d; } catch { return d; } }
+function setPref(k, v) { try { localStorage.setItem(k, v); } catch {} }
+function applyAppearance() {
+  const t = getPref('signage-theme', 'system'), a = getPref('signage-accent', 'nova');
+  const root = document.documentElement;
+  if (t === 'system') delete root.dataset.theme; else root.dataset.theme = t;
+  if (a === 'nova') delete root.dataset.accent; else root.dataset.accent = a;
+}
+function renderAppearance() {
+  const t = getPref('signage-theme', 'system'), a = getPref('signage-accent', 'nova');
+  const icon = t === 'dark' ? 'fa-moon' : t === 'light' ? 'fa-sun' : 'fa-circle-half-stroke';
+  const pop = h('div', { class: 'appear-pop', hidden: true });
+  const seg = h('div', { class: 'seg' }, [['system', 'fa-circle-half-stroke', '跟隨系統'], ['light', 'fa-sun', '淺色'], ['dark', 'fa-moon', '深色']].map(([k, ic, n]) =>
+    h('button', { type: 'button', class: t === k ? 'on' : '', onclick: () => { setPref('signage-theme', k); applyAppearance(); renderAppearance(); $('#appear .appear-pop').hidden = false; } }, h('i', { class: 'fa-solid ' + ic }), n)));
+  const sw = h('div', { class: 'swatches' }, ACCENTS.map(([k, n, g]) => h('button', { type: 'button', class: 'swatch' + (a === k ? ' on' : ''), 'data-tip': n, 'aria-label': n, style: 'background:' + g,
+    onclick: () => { setPref('signage-accent', k); applyAppearance(); renderAppearance(); $('#appear .appear-pop').hidden = false; } })));
+  pop.append(h('h4', {}, '外觀'), seg, h('h4', {}, '配色'), sw);
+  const btn = h('button', { type: 'button', class: 'appear-btn', 'data-tip': '外觀與配色', 'aria-label': '外觀與配色', onclick: (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; } }, h('i', { class: 'fa-solid ' + icon }));
+  $('#appear').replaceChildren(btn, pop);
+}
+document.addEventListener('click', (e) => { const p = $('#appear .appear-pop'); if (p && !p.hidden && !e.target.closest('#appear')) p.hidden = true; });
+applyAppearance(); renderAppearance();
+$('#userChip').onclick = () => { document.querySelector('#tabs [data-tab=play]').click(); requestAnimationFrame(() => $('#account').scrollIntoView({ behavior: 'smooth', block: 'start' })); };
+boot();
+</script>
+</body>
+</html>

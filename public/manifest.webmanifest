@@ -1,0 +1,15 @@
+{
+  "name": "NovaScreen 星耀視界",
+  "short_name": "NovaScreen",
+  "description": "大屏公告輪播與發佈後台",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0b14",
+  "theme_color": "#0b0b14",
+  "icons": [
+    { "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/logo.png", "sizes": "512x512", "purpose": "any" },
+    { "src": "/logo.png", "sizes": "192x192", "purpose": "any" }
+  ]
+}
