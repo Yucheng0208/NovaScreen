@@ -221,6 +221,12 @@
   .urow .uname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chip { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
   .uadd { display: grid; gap: 8px; grid-template-columns: 1fr auto; }
+  .pairform { display: grid; gap: 14px; justify-items: start; }
+  input[type=text].pin-in { width: 9.5em; max-width: 100%; padding: 10px 14px; font: 700 28px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .22em; text-align: center; }
+  .urow .smeta { color: var(--muted); font-size: 13px; }
+  .srow { flex-wrap: wrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--err); } .dot.on { background: var(--ok); }
+  .waitbtn { margin-left: 8px; padding: 2px 10px; border: 0; border-radius: 999px; background: #ffb020; color: #3a2400; font: inherit; font-weight: 700; cursor: pointer; }
   .chip.warn { background: #fff1db; color: #a15c00; }
   :root[data-theme="dark"] .chip.warn { background: #3a2a12; color: #ffc078; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip.warn { background: #3a2a12; color: #ffc078; } }
@@ -493,6 +499,7 @@
   </div>
   <nav class="tabs" id="tabs">
     <button data-tab="content" class="on"><i class="fa-solid fa-images"></i> 輪播內容</button>
+    <button data-tab="screens"><i class="fa-solid fa-tv"></i> 大屏配對</button>
     <button data-tab="play"><i class="fa-solid fa-sliders"></i> 播放與大小</button>
     <button data-tab="widgets"><i class="fa-regular fa-clock"></i> 畫面資訊</button>
     <button data-tab="tpl"><i class="fa-solid fa-table-columns"></i> 我的版型</button>
@@ -530,6 +537,12 @@
     <h2>輪播清單 <span id="count" style="font-weight:400;color:var(--muted);font-size:13px"></span></h2>
     <p class="sub">依順序播放。按住卡片左上角 <i class="fa-solid fa-grip-vertical"></i> 拖曳調整順序；每頁可各自設定停留秒數（留空＝用預設）。</p>
     <div id="list"></div>
+  </section>
+
+  <section data-pane="screens" hidden>
+    <h2>大屏配對</h2>
+    <p class="sub">新的大屏打開播放網址後會顯示 6 碼配對碼。在這裡輸入並取個名稱，就能確定是哪一台設備；配對後才會開始播放。</p>
+    <div class="acards" id="screensPane"></div>
   </section>
 
   <section data-pane="play" hidden>
@@ -597,6 +610,7 @@
         <ul>
           <li>用瀏覽器打開播放網址，設為全螢幕</li>
           <li>內容會存在大屏本機，斷網也照常播放</li>
+          <li>第一次使用時，在後台輸入大屏上的 6 碼配對碼</li>
           <li>不需要安裝任何程式</li>
         </ul>
       </div>
@@ -651,6 +665,7 @@
         <li><b>允許防火牆</b><span>Windows 第一次啟動時勾選「私人網路」並允許，其他裝置才連得到。</span></li>
         <li><b>連接大屏</b><span>在大屏的瀏覽器打開播放網址並全螢幕。</span></li>
         <li><b>登入後台</b><span>帳號 admin、預設密碼 a12345678，第一次登入必須改成自己的密碼。</span></li>
+        <li><b>配對大屏</b><span>到「大屏配對」分頁，輸入大屏上顯示的 6 碼數字。主機自己的播放視窗不用配對。</span></li>
         <li><b>開機自動啟動</b><span>把啟動檔加入 Windows「啟動」資料夾或 Mac「登入項目」，並關閉睡眠。</span></li>
       </ol>
     </div>
@@ -754,9 +769,9 @@ async function save() {
 $('#publish').onclick = async () => {
   try {
     await save();
-    await api('/api/publish', { method: 'POST' });
+    const pub = await api('/api/publish', { method: 'POST' });
     publishedJSON = contentJSON();
-    publishedVersion = (await fetch('/api/state', { cache: 'no-store' }).then((r) => r.json())).version;
+    publishedVersion = pub.version;
     markDirty();
     setStatus('已發佈 ✓ 大屏約 5 秒內更新', 'ok');
   } catch (e) { setStatus('發佈失敗：' + e.message, 'err'); }
@@ -764,13 +779,66 @@ $('#publish').onclick = async () => {
 window.addEventListener('beforeunload', (e) => { if (saveTimer && !saving) e.preventDefault(); });
 
 // 顯示各大屏連線狀態
+const screenState = (x) => (x.online ? (x.version === publishedVersion ? '已更新' : '更新中') : '離線');
+const openTab = (name) => document.querySelector(`#tabs [data-tab=${name}]`).click();
 async function refreshScreens() {
-  try {
-    const list = await api('/api/screens');
-    $('#screens').replaceChildren(list.length ? '' : '大屏尚未連線',
-      ...list.map((x) => h('span', { style: `margin-left:8px;color:${x.online ? 'var(--ok)' : 'var(--err)'}` },
-        `● ${x.ip}${x.online ? (x.version === publishedVersion ? ' 已更新' : ' 更新中') : ' 離線'}`)));
-  } catch {}
+  try { drawScreens(await api('/api/screens')); } catch {}
+}
+function drawScreens({ screens, pending }) {
+  $('#screens').replaceChildren(screens.length ? '' : '大屏尚未連線',
+    ...screens.map((x) => h('span', { style: `margin-left:8px;color:${x.online ? 'var(--ok)' : 'var(--err)'}`, title: x.ip },
+      '● ', h('span', x.host ? {} : { 'data-no-i18n': '' }, x.name), ' ', h('span', {}, screenState(x)))),
+    pending.length ? h('button', { type: 'button', class: 'waitbtn', onclick: () => { openTab('screens'); $('#pinInput').focus(); } }, `${pending.length} 台大屏等待配對`) : null);
+  if (!$('#pinInput')) renderScreensPane();
+  $('#waitList').replaceChildren(...(pending.length ? pending.map((x) => h('div', { class: 'urow srow' },
+    h('i', { class: 'fa-solid fa-hourglass-half' }), h('span', { class: 'uname' }, x.ip), netChip(x)))
+    : [h('p', { class: 'note', style: 'margin:0' }, '目前沒有等待配對的大屏')]));
+  $('#screenList').replaceChildren(...(screens.length ? screens.map(screenRow) : [h('p', { class: 'note', style: 'margin:0' }, '還沒有配對任何大屏')]));
+}
+const netChip = (x) => (x.sameNet ? null : h('span', { class: 'chip warn', 'data-tip': '這台設備和主機不在同一個網段，配對前請確認是自己的設備' }, '不同網段'));
+function screenRow(x) {
+  const url = '/api/screens?id=' + encodeURIComponent(x.id);
+  const run = async (opt, msg) => { try { drawScreens(await api(url, opt)); pairSay(msg, true); } catch (e) { pairSay(e.message); } };
+  return h('div', { class: 'urow srow' },
+    h('span', { class: 'dot' + (x.online ? ' on' : '') }),
+    h('span', x.host ? { class: 'uname' } : { class: 'uname', 'data-no-i18n': '' }, x.name),
+    h('span', { class: 'smeta' }, x.ip), h('span', { class: 'smeta' }, screenState(x)),
+    x.host ? h('span', { class: 'chip' }, '不用配對') : netChip(x),
+    h('span', { class: 'sp' }),
+    x.host ? null : ibtn('fa-solid fa-pen', '改名', () => {
+      const n = prompt('大屏名稱', x.name);
+      if (n && n.trim()) run({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: n.trim() }) }, '已更新大屏名稱');
+    }),
+    x.host ? null : ibtn('fa-solid fa-link-slash', '解除配對', () => {
+      if (confirm(`確定解除「${x.name}」的配對？\n這台大屏會停止播放，並重新顯示配對碼。`)) run({ method: 'DELETE' }, '已解除配對');
+    }, 'danger'));
+}
+function pairSay(t, ok) {
+  const m = $('#pairMsg');
+  m.className = 'fmsg ' + (ok ? 'ok' : 'err');
+  m.replaceChildren(h('i', { class: ok ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-exclamation' }), ' ' + t);
+}
+function renderScreensPane() {
+  const pin = h('input', { type: 'text', id: 'pinInput', class: 'pin-in', placeholder: '000000', inputMode: 'numeric', autocomplete: 'off', maxLength: 7,
+    oninput: () => { pin.value = pin.value.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\D/g, '').slice(0, 6); } });
+  const name = h('input', { type: 'text', placeholder: '例如：一樓大廳', maxLength: 40, autocomplete: 'off' });
+  const btn = h('button', { class: 'primary', type: 'submit' }, h('i', { class: 'fa-solid fa-link' }), ' 配對');
+  const form = h('form', { class: 'acard pairform', onsubmit: async (e) => {
+    e.preventDefault();
+    if (pin.value.length !== 6) return pairSay('請輸入大屏上的 6 碼數字'), pin.focus();
+    busy(btn, true);
+    try {
+      const j = await api('/api/screens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pin.value, name: name.value }) });
+      pin.value = ''; name.value = '';
+      drawScreens(j); pairSay(`已配對「${j.name}」，大屏即將開始播放`, true);
+    } catch (err) { pairSay(err.message); pin.select(); }
+    finally { busy(btn, false); }
+  } },
+    h('h3', {}, '輸入配對碼'), field('大屏上的 6 碼數字', pin), field('大屏名稱（可留空）', name), btn,
+    h('p', { class: 'fmsg', id: 'pairMsg', role: 'status' }));
+  $('#screensPane').replaceChildren(form, h('div', { class: 'acard' },
+    h('h3', {}, '已配對的大屏'), h('div', { class: 'ulist', id: 'screenList' }),
+    h('h3', {}, '等待配對'), h('div', { class: 'ulist', id: 'waitList' })));
 }
 let publishedVersion = 0;
 

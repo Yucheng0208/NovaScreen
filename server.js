@@ -354,7 +354,77 @@ function findSoffice() {
   return c.find((p) => p && fs.existsSync(p)) || null;
 }
 
-const screens = new Map(); // 各大屏最後一次來抓資料的時間與版本
+// ---------- 大屏配對 ----------
+// 大屏第一次打開播放網址會顯示 6 碼配對碼，管理者在後台輸入後才能取得內容，
+// 這樣就能確定「哪個名稱」對應「哪一台實體設備」（IP 會變、也看不出是哪一台）。
+//   - 大屏拿到的是伺服器產生的長金鑰（存在大屏的瀏覽器），配對碼只用來讓管理者指認這台設備
+//   - 主機本身（方式 B 的播放視窗）不用配對
+const SCREENS = path.join(DATA, 'screens.json');
+const PIN_MS = 5 * 60e3;        // 配對碼有效時間
+const MAX_PENDING = 200, MAX_PENDING_PER_IP = 10;
+let paired = readJSON(SCREENS, []); // [{ id, name, keyHash, ip, pairedAt, by }]
+if (!Array.isArray(paired)) paired = [];
+const pending = new Map();      // keyHash → { pin, exp, ip, at }，等待配對的大屏
+const seen = new Map();         // 大屏 id → { at, version, ip }，最後一次來抓資料的時間與版本
+const hashKey = (k) => crypto.createHash('sha256').update(String(k)).digest('hex');
+const screenKey = (req) => String(req.headers['x-screen-key'] || '').slice(0, 128);
+const pairedBy = (key) => (key ? paired.find((x) => x.keyHash === hashKey(key)) : undefined);
+const cleanName = (v) => str(v, 40).replace(/\s+/g, ' ').trim();
+
+// 主機本身：localhost，或用主機自己的 IP 連回來
+function isHost(req) {
+  const ip = clientIP(req);
+  return ip === '::1' || ip.startsWith('127.') || lanIPs().includes(ip);
+}
+// 是否和主機在同一個網段（只用來提醒管理者，不擋跨 VLAN 的辦公室網路）
+function sameSubnet(ip) {
+  const n = (a) => a.split('.').reduce((v, x) => v * 256 + Number(x), 0) >>> 0;
+  if (!/^\d+(\.\d+){3}$/.test(ip)) return false;
+  return Object.values(os.networkInterfaces()).flat().some((i) => i && i.family === 'IPv4'
+    && ((n(i.address) & n(i.netmask)) >>> 0) === ((n(ip) & n(i.netmask)) >>> 0));
+}
+// 後台登入者從自己的電腦預覽播放畫面；只檢查、不延長登入時間（否則開著預覽就永遠不會登出）
+function isPreview(req) {
+  if (!ipAllowed(req)) return false;
+  const s = sessions.get(String(req.headers['x-admin-token'] || ''));
+  return !!s && s.exp > Date.now() && !mustChange(s);
+}
+function newPin() {
+  const used = new Set([...pending.values()].map((x) => x.pin));
+  let pin;
+  do pin = String(crypto.randomInt(1e6)).padStart(6, '0'); while (used.has(pin));
+  return pin;
+}
+function prunePending() { for (const [k, x] of pending) if (x.exp < Date.now()) pending.delete(k); }
+// 大屏要配對碼：帶著自己的金鑰來就給同一組，過期或沒有就發新的；名額滿了回傳 null
+function requestPin(key, ip) {
+  prunePending();
+  const old = key && pending.get(hashKey(key));
+  if (old) { old.at = Date.now(); old.ip = ip; return { key, pin: old.pin, expiresAt: old.exp }; }
+  // 同一台一直要新的（例如瀏覽器不能存資料）：淘汰它最舊的那組，不佔滿名額
+  const mine = [...pending].filter(([, x]) => x.ip === ip);
+  if (mine.length >= MAX_PENDING_PER_IP) pending.delete(mine[0][0]);
+  if (pending.size >= MAX_PENDING) return null;
+  const nk = crypto.randomBytes(32).toString('hex');
+  const x = { pin: newPin(), exp: Date.now() + PIN_MS, ip, at: Date.now() };
+  pending.set(hashKey(nk), x);
+  return { key: nk, pin: x.pin, expiresAt: x.exp };
+}
+function screenList() {
+  prunePending();
+  const row = (id, name, x) => {
+    const s = seen.get(id);
+    const ip = s ? s.ip : x.ip;
+    return { id, name, ip, at: s ? s.at : 0, version: s ? s.version : 0, online: !!s && Date.now() - s.at < 20e3,
+      pairedAt: x.pairedAt || 0, sameNet: sameSubnet(ip) };
+  };
+  return {
+    screens: [...(seen.has('host') ? [{ ...row('host', '主機本身', {}), host: true, sameNet: true }] : []),
+      ...paired.map((x) => row(x.id, x.name, x))],
+    // 只告訴後台「有誰在等」，不給配對碼：一定要看到大屏畫面才能配對
+    pending: [...pending.values()].filter((x) => Date.now() - x.at < 20e3).map((x) => ({ ip: x.ip, sameNet: sameSubnet(x.ip) })),
+  };
+}
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -378,8 +448,32 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/state' && req.method === 'GET') {
-      screens.set(clientIP(req), { at: Date.now(), version: Number(url.searchParams.get('v')) || 0 });
+      const host = isHost(req);
+      if (SYNC_FROM) {
+        // 播放端：只給這台電腦自己播放；還沒和主機配對時，畫面改顯示主機發的配對碼
+        if (!host) return send(res, 403, { error: '這台是大屏播放端，請改用主機的播放網址', player: true });
+        if (syncPair.pin) return send(res, 403, { error: '這台大屏尚未配對', unpaired: true, lang: state.settings.lang });
+        return send(res, 200, { ...state, locked: lock.locked });
+      }
+      const dev = pairedBy(screenKey(req));
+      if (!dev && !host) {
+        if (isPreview(req)) return send(res, 200, { ...state, locked: lock.locked });
+        return send(res, 403, { error: '這台大屏尚未配對', unpaired: true, lang: state.settings.lang });
+      }
+      seen.set(dev ? dev.id : 'host', { at: Date.now(), version: Number(url.searchParams.get('v')) || 0, ip: clientIP(req) });
       return send(res, 200, { ...state, locked: lock.locked });
+    }
+    // 大屏索取配對碼（不需要登入）
+    if (p === '/api/pair/request' && req.method === 'POST') {
+      req.resume();
+      if (SYNC_FROM) {
+        if (!isHost(req)) return send(res, 403, { error: '這台是大屏播放端，請改用主機的播放網址', player: true });
+        return send(res, 200, syncPair.pin ? { pin: syncPair.pin } : { paired: true });
+      }
+      const key = screenKey(req);
+      if (pairedBy(key)) return send(res, 200, { paired: true });
+      const r = requestPin(key, clientIP(req));
+      return r ? send(res, 200, r) : send(res, 429, { error: '等待配對的大屏太多，請稍後再試' });
     }
     if (p === '/api/lock' && req.method === 'GET') return send(res, 200, { locked: lock.locked });
     if (p === '/api/lock' && req.method === 'POST') {
@@ -474,9 +568,47 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { token: newSession(ss.user) });
       }
     }
+    // 大屏管理：清單 / 用配對碼配對 / 改名 / 解除配對
     if (p === '/api/screens') {
-      if (!authed(req)) return send(res, 401, { error: '請先登入' });
-      return send(res, 200, [...screens].map(([ip, s]) => ({ ip, ...s, online: Date.now() - s.at < 20e3 })));
+      const ss = sessionOf(req);
+      if (!ss) return send(res, 401, { error: '請先登入' });
+      if (req.method === 'GET') return send(res, 200, screenList());
+      if (SYNC_FROM) return send(res, 400, { error: '請到主機後台配對大屏' });
+      const body = req.method === 'DELETE' ? {} : JSON.parse((await readBody(req, 1e4)).toString('utf8') || '{}');
+      if (req.method === 'POST') {
+        const pin = String(body.pin || '').replace(/\s/g, '');
+        if (!/^\d{6}$/.test(pin)) return send(res, 400, { error: '請輸入大屏上的 6 碼數字' });
+        prunePending();
+        const hit = [...pending].find(([, x]) => x.pin === pin);
+        if (!hit) return send(res, 404, { error: '配對碼不正確或已過期，請看大屏上目前顯示的數字' });
+        let n = paired.length + 1;
+        while (paired.some((x) => x.name === `大屏 ${n}`)) n++;
+        const dev = { id: crypto.randomBytes(8).toString('hex'), name: cleanName(body.name) || `大屏 ${n}`, keyHash: hit[0],
+          ip: hit[1].ip, pairedAt: Date.now(), by: ss.user };
+        paired.push(dev);
+        pending.delete(hit[0]);
+        seen.set(dev.id, { at: hit[1].at, version: 0, ip: dev.ip }); // 還沒來抓內容前顯示「更新中」而不是離線
+        writeJSON(SCREENS, paired);
+        console.log(`[${new Date().toLocaleString()}] 已配對大屏「${dev.name}」（${dev.ip}，由 ${ss.user} 操作）`);
+        return send(res, 200, { ...screenList(), name: dev.name });
+      }
+      const dev = paired.find((x) => x.id === url.searchParams.get('id'));
+      if (!dev) return send(res, 404, { error: '找不到這台大屏' });
+      if (req.method === 'PATCH') {
+        const name = cleanName(body.name);
+        if (!name) return send(res, 400, { error: '請輸入大屏名稱' });
+        dev.name = name;
+        writeJSON(SCREENS, paired);
+        return send(res, 200, screenList());
+      }
+      if (req.method === 'DELETE') {
+        paired = paired.filter((x) => x !== dev);
+        seen.delete(dev.id);
+        writeJSON(SCREENS, paired);
+        console.log(`[${new Date().toLocaleString()}] 已解除配對「${dev.name}」（由 ${ss.user} 操作）`);
+        return send(res, 200, screenList());
+      }
+      return send(res, 405, { error: '不支援的操作' });
     }
     if (p === '/api/info') return send(res, 200, { ips: lanIPs(), addrs: lanAddrs(), hostname: hostName(), port: PORT, player: !!SYNC_FROM });
 
@@ -590,13 +722,31 @@ const server = http.createServer(async (req, res) => {
 });
 
 // ---------- 播放端同步 ----------
+// 播放端自己就是一台大屏：向主機要配對碼，顯示在本機的播放畫面上，配對後用金鑰抓內容
+const SYNC_PAIR = path.join(DATA, 'pair.json');
+const syncPair = { key: '', pin: '' };
+if (SYNC_FROM) {
+  const saved = readJSON(SYNC_PAIR, null);
+  if (saved && saved.host === SYNC_FROM) syncPair.key = String(saved.key || ''); // 換主機要重新配對
+}
+async function requestHostPin() {
+  const r = await fetch(`${SYNC_FROM}/api/pair/request`, { method: 'POST', headers: { 'X-Screen-Key': syncPair.key }, signal: AbortSignal.timeout(8000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || '主機回應 ' + r.status);
+  if (j.paired) return; // 剛好配對完成，下一輪就會抓到內容
+  if (j.key !== syncPair.key) { syncPair.key = j.key; writeJSON(SYNC_PAIR, { host: SYNC_FROM, key: j.key }); }
+  if (j.pin !== syncPair.pin) console.log(`[${new Date().toLocaleString()}] 尚未配對，請在主機後台「大屏配對」輸入配對碼：${j.pin}`);
+  syncPair.pin = j.pin;
+}
 let syncing = false;
 async function syncOnce() {
   if (syncing) return; syncing = true;
   try {
-    const r = await fetch(`${SYNC_FROM}/api/state?v=${state.version}`, { signal: AbortSignal.timeout(8000) });
+    const r = await fetch(`${SYNC_FROM}/api/state?v=${state.version}`, { headers: { 'X-Screen-Key': syncPair.key }, signal: AbortSignal.timeout(8000) });
+    if (r.status === 403 && (await r.clone().json().catch(() => ({}))).unpaired) { await requestHostPin(); syncOnce.offline = false; return; }
     if (!r.ok) throw new Error('主機回應 ' + r.status);
     const st = await r.json();
+    if (syncPair.pin) { syncPair.pin = ''; console.log(`[${new Date().toLocaleString()}] 已和主機配對完成`); }
     if (typeof st.locked === 'boolean' && st.locked !== lock.locked) { lock = { locked: st.locked, at: Date.now(), by: 'host' }; writeJSON(LOCK, lock); }
     delete st.locked;
     if (st.version === state.version) return;
@@ -622,7 +772,11 @@ async function syncOnce() {
   } finally { syncing = false; }
   syncOnce.offline = false;
 }
-if (SYNC_FROM) { syncOnce(); setInterval(syncOnce, 10e3); }
+if (SYNC_FROM) {
+  // 等待配對時檢查得勤一點，輸入配對碼後馬上就有畫面
+  const loop = async () => { await syncOnce(); setTimeout(loop, syncPair.pin ? 3e3 : 10e3); };
+  loop();
+}
 
 // 網路變動時（換 Wi-Fi、DHCP 給了新 IP）在伺服器視窗印出新的網址
 let lastIPs = lanIPs().join(',');
@@ -646,6 +800,7 @@ server.listen(PORT, '0.0.0.0', () => {
     console.log(`  大屏播放： http://${ip}:${PORT}/`);
     console.log(`  後台管理： http://${ip}:${PORT}/admin\n`);
   }
+  console.log(`  已配對的大屏：${paired.length} 台（新的大屏會顯示 6 碼配對碼，請到後台「大屏配對」輸入）\n`);
   if (!ips.length) console.log(`  http://localhost:${PORT}/  （找不到區網 IP）`);
   if (hostName()) console.log(`  電腦名稱網址（IP 變了也能用，建議給大屏）： http://${hostName()}:${PORT}/\n`);
   console.log(PASSWORD ? '  後台密碼：使用 ADMIN_PASSWORD。' : (auth.users.length ? `  後台帳號：${auth.users.length} 個。${auth.users.some((u) => u.isDefault) ? `（${auth.users.filter((u) => u.isDefault).map((u) => u.username).join('、')} 尚未變更預設密碼）` : ''}` : '  第一次打開後台時會要求建立管理帳號。'));

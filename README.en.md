@@ -45,7 +45,7 @@
 | Filler | When there are too few announcements, custom solid-color pages are inserted to fill the gaps; with no content at all, a color-bar test pattern is shown |
 | Offline | The screen stores the media locally, so it keeps playing through network outages, host shutdowns and page reloads |
 | Publishing | Edits are saved automatically as a draft; the screen only updates when you click "Publish to screen". The top bar shows whether each screen is up to date |
-| Security | Username and password sign-in, mandatory password change on first sign-in, restrict which computer IPs can manage the system, screen lock (the player reopens automatically if closed) |
+| Security | Username and password sign-in, mandatory password change on first sign-in, restrict which computer IPs can manage the system, 6-digit screen pairing, screen lock (the player reopens automatically if closed) |
 | Interface | Responsive (phone / tablet / desktop), light / dark / follow system, 5 color themes, 5 languages, installable as an app |
 
 No packages to install. All you need is Node.js.
@@ -85,7 +85,7 @@ Administrators open the "console URL" in a browser on any computer or phone to e
 
 > **Addresses update automatically:** if the host switches networks or gets a new IP, the addresses in the console and the Guide tab update on their own. For the screen, use the **computer-name address** (e.g. `http://my-computer.local:8080/`) so it keeps working when the IP changes.
 
-> **The player needs no login:** the screen just opens the player address and plays. Usernames and passwords are only for the console.
+> **The player needs no login, but it must be paired once:** a new screen shows a 6-digit code when it opens the playback URL and only starts playing after you enter that code in the console, so you always know exactly which device it is. Usernames and passwords are only for the console.
 
 ## System requirements
 
@@ -169,6 +169,8 @@ In a browser on an office computer, enter the console URL shown in the server wi
 
 > **Every account must change its password on first sign-in**, including colleague accounts you add later.
 
+> **Pair the screen:** after signing in, open the "**Pair screens**" tab, enter the **6 digits** shown on the screen and give it a name (e.g. "Lobby"). It starts playing within a few seconds. In Option B, the host's own player window needs no pairing.
+
 ### Step 8: Add content
 
 In the "Slides" tab:
@@ -224,6 +226,15 @@ Ticker: one message per line, you can upload a logo as a separator, adjust size 
 - "Playback & size": seconds per slide, transition effects (fade, slide, zoom, wipe, blur, flip, rise, random), slow image pan, shuffle, test pattern duration at startup, screen display language, and **slideshow size** (full screen or custom pixel width / height / position).
 - "Filler pages": when there are fewer announcements than the "minimum pages", solid pages in a custom color are spread evenly between them to fill the gaps.
 
+### Pairing screens
+
+- A new screen shows a 6-digit code when it opens the playback URL; enter it under "Pair screens" in the console and name the screen. Codes change every 5 minutes and work only once.
+- Pairing is remembered across host restarts and IP changes. You need to pair again after clearing the screen's browser data, when using private browsing, or when switching to a different playback URL (e.g. from the IP to the computer name).
+- "Waiting to pair" lists the IPs of waiting devices but never their codes: you must be able to see the screen to pair it. If a device is marked "Different subnet", make sure it is yours first.
+- After you **unpair** a screen, it stops playing, clears its local content and shows a new code (an offline screen does this once it reconnects to the host).
+- A browser that is signed in to the console can open the playback URL as a preview without pairing.
+- **When updating from an older version:** every existing screen except the host's own player window will show a code and must be paired once.
+
 ### Screen lock (Option B)
 
 - **Locked** by default: if the screen's playback window is closed, it reopens automatically within 2 seconds.
@@ -271,12 +282,13 @@ When starting manually you can also use environment variables, for example: `POR
    export SYNC_FROM="http://HOST_IP:8080"   (Mac)
    ```
 
-3. Option A screens need no extra setup; just open the host's playback URL.
+3. For Option A screens, just open the host's playback URL and pair them in the host's console.
 4. These "players" check the host every 10 seconds, download the published files to their own disk and play them from there; the lock state follows the host as well. All content is always managed in the host's console.
+5. The first time a "player" connects, its screen and server window also show a 6-digit code; enter it under "Pair screens" in the **host's** console. Update player computers to the same version.
 
 ## Backup, updates & moving
 
-- **Backup:** Just copy the entire `data/` folder (`db.json` is the published content, `draft.json` the draft, `uploads/` the media, `auth.json` the accounts).
+- **Backup:** Just copy the entire `data/` folder (`db.json` is the published content, `draft.json` the draft, `uploads/` the media, `auth.json` the accounts, `screens.json` the paired screens).
 - **Update the app:** Run `git pull` (or download the new ZIP and overwrite the files, **keeping `data/`**), then restart.
 - **Move to another computer:** Copy the entire folder (including `data/`) over, and that's it.
 
