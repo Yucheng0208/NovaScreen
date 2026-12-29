@@ -1,8 +1,8 @@
 // 離線快取（瀏覽器只在 localhost 或 https 下啟用 Service Worker）
-const CACHE = 'signage-v2';
+const CACHE = 'signage-v3';
 self.addEventListener('install', (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/i18n.js', '/render.js', '/render.css'])));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/i18n.js', '/render.js', '/cast.js', '/render.css'])));
 });
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {

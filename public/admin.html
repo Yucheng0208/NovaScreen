@@ -500,6 +500,7 @@
   <nav class="tabs" id="tabs">
     <button data-tab="content" class="on"><i class="fa-solid fa-images"></i> 輪播內容</button>
     <button data-tab="screens"><i class="fa-solid fa-tv"></i> 大屏配對</button>
+    <button data-tab="cast"><i class="fa-brands fa-chromecast"></i> 投影</button>
     <button data-tab="play"><i class="fa-solid fa-sliders"></i> 播放與大小</button>
     <button data-tab="widgets"><i class="fa-regular fa-clock"></i> 畫面資訊</button>
     <button data-tab="tpl"><i class="fa-solid fa-table-columns"></i> 我的版型</button>
@@ -543,6 +544,12 @@
     <h2>大屏配對</h2>
     <p class="sub">新的大屏打開播放網址後會顯示 6 碼配對碼。在這裡輸入並取個名稱，就能確定是哪一台設備；配對後才會開始播放。</p>
     <div class="acards" id="screensPane"></div>
+  </section>
+
+  <section data-pane="cast" hidden>
+    <h2>投影</h2>
+    <p class="sub">把電腦螢幕、照片或影片即時投到指定的大屏，停止後自動恢復輪播。</p>
+    <div class="acards" id="castPane"></div>
   </section>
 
   <section data-pane="play" hidden>
@@ -785,6 +792,7 @@ async function refreshScreens() {
   try { drawScreens(await api('/api/screens')); } catch {}
 }
 function drawScreens({ screens, pending }) {
+  window.drawCast?.(screens);
   $('#screens').replaceChildren(screens.length ? '' : '大屏尚未連線',
     ...screens.map((x) => h('span', { style: `margin-left:8px;color:${x.online ? 'var(--ok)' : 'var(--err)'}`, title: x.ip },
       '● ', h('span', x.host ? {} : { 'data-no-i18n': '' }, x.name), ' ', h('span', {}, screenState(x)))),
@@ -1458,6 +1466,7 @@ function renderFiller() {
 document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== b.dataset.tab));
+  if (b.dataset.tab === 'cast') window.openCast?.();
   if (b.dataset.tab === 'content') renderList();
   if (b.dataset.tab === 'filler') renderFiller();
   if (b.dataset.tab === 'tpl') renderTemplates();
@@ -1758,6 +1767,7 @@ async function boot() {
     renderSettings(); renderList();
     setStatus(markDirty() ? '有尚未發佈的草稿' : '已同步', markDirty() ? '' : 'ok');
     refreshScreens(); setInterval(refreshScreens, 5000);
+    if (location.hash === '#cast') openTab('cast');
     hideSplash();
   } catch (e) { hideSplash(); if (!$('#login')) setStatus('連不到主機：' + e.message, 'err'); }
 }
@@ -1789,7 +1799,9 @@ function renderAppearance() {
 document.addEventListener('click', (e) => { const p = $('#appear .appear-pop'); if (p && !p.hidden && !e.target.closest('#appear')) p.hidden = true; });
 applyAppearance(); renderAppearance();
 $('#userChip').onclick = () => { document.querySelector('#tabs [data-tab=play]').click(); requestAnimationFrame(() => $('#account').scrollIntoView({ behavior: 'smooth', block: 'start' })); };
-boot();
 </script>
+<script src="/cast.js"></script>
+<script src="/cast-admin.js"></script>
+<script>boot();</script>
 </body>
 </html>

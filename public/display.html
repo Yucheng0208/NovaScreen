@@ -23,6 +23,8 @@
     background: #f59e0b; opacity: 0; transition: opacity .5s; z-index: 10;
   }
   body.is-offline #offline { opacity: .7; }
+  .castbox { position: absolute; inset: 0; z-index: 100; background: #000; }
+  .castbox > * { width: 100%; height: 100%; object-fit: contain; display: block; }
   /* 配對畫面 */
   .pair { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 3vmin; padding: 4vmin; text-align: center;
     background: radial-gradient(circle at 50% 30%, #26215c, #0b0d1a 70%); color: #fff; font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans", sans-serif; }
@@ -39,6 +41,7 @@
 <div id="offline" title="連不到主機，正在播放最後一次的內容"></div>
 <script src="/i18n.js"></script>
 <script src="/render.js"></script>
+<script src="/cast.js"></script>
 <script>
 (() => {
   const { renderSlide, fitText, buildPlaylist, isVideo, mediaOf } = window.Signage;
@@ -352,6 +355,7 @@
     } else {
       bootCard('連線中…（找不到主機，將自動重試）');
     }
+    CastReceiver.start(stage, () => (screenKey ? { 'X-Screen-Key': screenKey } : {}));
     // 等待配對時檢查得勤一點，後台輸入後馬上開始播放
     const loop = async () => { try { await poll(); } catch {} setTimeout(loop, shownPair ? 2000 : 5000); };
     setTimeout(loop, shownPair ? 2000 : 5000);

@@ -235,6 +235,13 @@ Ticker: one message per line, you can upload a logo as a separator, adjust size 
 - A browser that is signed in to the console can open the playback URL as a preview without pairing.
 - **When updating from an older version:** every existing screen except the host's own player window will show a code and must be paired once.
 
+### Casting (WiFi / AirPlay)
+
+- **Share a computer screen:** in the console's "Cast" tab, choose a screen → "Share computer screen". Browsers require HTTPS for this, so follow the on-screen link to `https://HOST_IP:8443/admin` and sign in again. The first time, get past the certificate warning with "Advanced → Proceed" (the host signs its own certificate, for local use only).
+- **Cast a photo / video:** works from computers, phones and tablets. Pick a file and it appears on the screen; press "Stop casting" to resume the slideshow. Phone browsers cannot share the whole screen.
+- **AirPlay:** received by the computer connected to the screen (Option B or a `SYNC_FROM` player). On a Mac, use the built-in AirPlay Receiver. On Windows / Linux, install [UxPlay](https://github.com/FDH2/UxPlay), then turn on the switch in the "Cast" tab; the first connection asks for the 4-digit PIN shown there. For browser-only screens (Option A), use the device's own AirPlay.
+- Each screen shows one WiFi cast at a time; a new one replaces the old one. The computer and screen must be able to reach each other on the LAN ("client isolation" on guest WiFi blocks this). Bluetooth does not have the bandwidth for video and is not supported.
+
 ### Screen lock (Option B)
 
 - **Locked** by default: if the screen's playback window is closed, it reopens automatically within 2 seconds.
@@ -263,6 +270,7 @@ Edit the settings section at the top of `start-windows.bat` or `start-mac.comman
 | Setting | Description | Default |
 |---|---|---|
 | `PORT` | The port used in the URLs | `8080` |
+| `HTTPS_PORT` | HTTPS port used for sharing a computer screen; `0` = off | `8443` |
 | `DEFAULT_PASSWORD` | Default password for new accounts (including the admin account created automatically on first run) | `a12345678` |
 | `ADMIN_IPS` | Only allow these computers into the console, comma-separated, e.g. `192.168.1.20,192.168.1.21` | (no restriction) |
 | `ADMIN_PASSWORD` | Use a fixed password instead (username admin; the password can't be changed in the web page). Usually left empty | (empty) |
@@ -350,6 +358,7 @@ Converting PDFs to images requires loading a conversion component (pdf.js) from 
 ```
 NovaScreen/
 ├── server.js              Server (built-in Node.js modules, zero dependencies)
+├── casting.js / airplay.js / cert.js  Server modules: casting, AirPlay, HTTPS certificate
 ├── start-windows.bat      Windows startup file (with lock watchdog)
 ├── start-mac.command      macOS startup file (with lock watchdog)
 ├── public/
@@ -358,6 +367,7 @@ NovaScreen/
 │   ├── designer.js        Text ad designer
 │   ├── render.js / .css   Rendering code shared by the screen and previews
 │   ├── i18n.js            Translations
+│   ├── cast.js / cast-admin.js  Casting on the screen / in the console
 │   ├── sw.js              Offline cache
 │   ├── logo.svg           Logo (logo.png is used instead if present)
 │   └── manifest.webmanifest
