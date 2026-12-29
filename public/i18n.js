@@ -17,6 +17,12 @@
 
   // 'zh-TW 原字串': ['简体中文', 'English', '日本語', '한국어']
   const D = {
+    "投影到大屏": ["投影到大屏", "Casting to a screen", "画面への投影", "화면으로 전송하기"],
+    "電腦螢幕：到「投影」分頁選擇大屏，按「分享電腦螢幕」。": ["电脑屏幕：到「投影」标签页选择大屏，按「分享电脑屏幕」。", "Computer screen: open the “Cast” tab, choose a screen and press “Share computer screen”.", "PC の画面：「投影」タブで画面を選び、「PC の画面を共有」を押します。", "컴퓨터 화면: \"화면 전송\" 탭에서 화면을 선택하고 \"컴퓨터 화면 공유\"를 누르세요."],
+    "照片與影片：電腦、手機、平板都可以，按「投影照片 / 影片」。": ["照片与视频：电脑、手机、平板都可以，按「投影照片 / 视频」。", "Photos and videos: from a computer, phone or tablet, press “Cast a photo / video”.", "写真と動画：PC・スマートフォン・タブレットから「写真 / 動画を投影」を押します。", "사진과 동영상: 컴퓨터, 휴대폰, 태블릿에서 \"사진 / 동영상 전송\"을 누르세요."],
+    "iPhone / iPad：在「投影」分頁打開 AirPlay 接收，再從控制中心選擇「螢幕鏡像輸出」。": ["iPhone / iPad：在「投影」标签页打开 AirPlay 接收，再从控制中心选择「屏幕镜像」。", "iPhone / iPad: turn on AirPlay in the “Cast” tab, then choose Screen Mirroring in Control Center.", "iPhone / iPad：「投影」タブで AirPlay 受信を有効にし、コントロールセンターで「画面ミラーリング」を選びます。", "iPhone / iPad: \"화면 전송\" 탭에서 AirPlay 수신을 켠 뒤 제어 센터에서 \"화면 미러링\"을 선택하세요."],
+    "這台電腦沒有安裝 UxPlay": ["这台电脑没有安装 UxPlay", "UxPlay is not installed on this computer", "この PC に UxPlay がありません", "이 컴퓨터에 UxPlay가 설치되어 있지 않음"],
+    "Mac：請開啟系統內建的 AirPlay 接收器": ["Mac：请开启系统内置的隔空播放接收器", "Mac: turn on the built-in AirPlay Receiver", "Mac：内蔵の AirPlay レシーバーをオンにしてください", "Mac: 내장 AirPlay 수신 모드를 켜세요"],
     "無法分享螢幕": ["无法分享屏幕", "Could not share the screen", "画面を共有できません", "화면을 공유할 수 없습니다"],
     "投影": ["投影", "Cast", "投影", "화면 전송"],
     "把電腦螢幕、照片或影片即時投到指定的大屏，停止後自動恢復輪播。": ["把电脑屏幕、照片或视频即时投到指定的大屏，停止后自动恢复轮播。", "Send a computer screen, photo or video to a chosen screen. The slideshow resumes when you stop.", "PC の画面・写真・動画を選んだ画面に投影します。停止するとスライドに戻ります。", "컴퓨터 화면, 사진, 동영상을 선택한 화면으로 전송합니다. 중지하면 슬라이드가 다시 재생됩니다."],
@@ -54,7 +60,7 @@
     "換一組 PIN 碼": ["换一组 PIN 码", "New PIN", "PIN を変更", "PIN 변경"],
     "在 iPhone / iPad 打開控制中心 →「螢幕鏡像輸出」→ 選擇上面的名稱，第一次連線要輸入 PIN 碼。": ["在 iPhone / iPad 打开控制中心 →「屏幕镜像」→ 选择上面的名称，第一次连接要输入 PIN 码。", "On iPhone / iPad, open Control Center → Screen Mirroring and choose the name above. Enter the PIN the first time.", "iPhone / iPad でコントロールセンター →「画面ミラーリング」を開き、上の名前を選びます。初回は PIN の入力が必要です。", "iPhone / iPad에서 제어 센터 → \"화면 미러링\"을 열고 위 이름을 선택하세요. 처음 연결할 때 PIN을 입력해야 합니다."],
     "這台主機是 Mac，不用安裝任何程式：到「系統設定 → 一般 → AirDrop 與接力」打開「AirPlay 接收器」即可，並建議開啟「需要密碼」。": ["这台主机是 Mac，不用安装任何程序：到「系统设置 → 通用 → 隔空投送与接力」打开「隔空播放接收器」即可，并建议开启「需要密码」。", "This host is a Mac, so nothing needs installing: turn on AirPlay Receiver in System Settings → General → AirDrop & Handoff. We recommend also turning on “Require password”.", "このホストは Mac なのでインストールは不要です。「システム設定 → 一般 → AirDrop と Handoff」で「AirPlay レシーバー」をオンにしてください。「パスワードを要求」もおすすめします。", "이 호스트는 Mac이므로 설치할 필요가 없습니다. \"시스템 설정 → 일반 → AirDrop 및 Handoff\"에서 \"AirPlay 수신 모드\"를 켜세요. \"암호 요구\"도 켜는 것이 좋습니다."],
-    "接大屏的電腦要先安裝免費的 UxPlay，安裝後重新開啟這個開關：": ["接大屏的电脑要先安装免费的 UxPlay，安装后重新开启这个开关：", "The computer connected to the screen needs the free UxPlay app. After installing it, turn this switch off and on again:", "画面に接続した PC に無料の UxPlay をインストールし、その後このスイッチを入れ直してください：", "화면에 연결된 컴퓨터에 무료 UxPlay를 설치한 뒤 이 스위치를 껐다가 다시 켜세요:"],
+    "接大屏的電腦要先安裝免費的 UxPlay，安裝後會自動啟動：": ["接大屏的电脑要先安装免费的 UxPlay，安装后会自动启动：", "The computer connected to the screen needs the free UxPlay app. It starts automatically once installed:", "画面に接続した PC に無料の UxPlay をインストールしてください。インストール後は自動で起動します：", "화면에 연결된 컴퓨터에 무료 UxPlay를 설치하세요. 설치 후 자동으로 시작됩니다:"],
     "換一組 PIN 碼後，所有裝置都要重新輸入。\n確定更換？": ["换一组 PIN 码后，所有设备都要重新输入。\n确定更换？", "All devices will have to enter the new PIN.\nChange it?", "すべての端末で PIN の再入力が必要になります。\n変更しますか？", "모든 기기에서 새 PIN을 다시 입력해야 합니다.\n변경할까요?"],
     "大屏配對": ["大屏配对", "Pair screens", "画面のペアリング", "화면 페어링"],
     "大屏配對碼": ["大屏配对码", "Pairing code", "ペアリングコード", "페어링 코드"],

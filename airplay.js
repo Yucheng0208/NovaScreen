@@ -32,10 +32,11 @@ function createAirplay(dataDir) {
     stop(); error = '';
     if (!conf.enabled) return;
     const bin = findUxplay();
-    if (!bin) return;
+    if (!bin) { retry = setTimeout(start, 15e3); retry.unref(); return; } // 之後才安裝也會自動啟動
+    // 不可以加 windowsHide：Windows 會連 UxPlay 的畫面視窗一起藏起來
     const args = ['-n', name, '-nh', '-pin', conf.pin, '-reg', REG, '-nohold'];
     if (process.platform !== 'darwin') args.push('-fs'); // macOS 版 UxPlay 不支援全螢幕參數
-    const c = child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const c = child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let last = '';
     const keep = (d) => { const l = String(d).trim().split('\n').pop(); if (l) last = l.slice(0, 200); };
     c.stdout.on('data', keep); c.stderr.on('data', keep);
@@ -60,8 +61,9 @@ function createAirplay(dataDir) {
   }
   process.on('exit', stop);
   start();
+  const state = () => (child ? 'running' : findUxplay() ? 'stopped' : process.platform === 'darwin' ? 'mac' : 'missing');
   return {
-    set, makePin,
+    set, makePin, state, name,
     get conf() { return { ...conf }; },
     status: () => ({ ...conf, name, platform: process.platform, installed: !!findUxplay(), running: !!child, error }),
   };

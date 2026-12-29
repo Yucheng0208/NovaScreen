@@ -8,6 +8,8 @@ set DEFAULT_PASSWORD=a12345678
 set ADMIN_IPS=
 set SYNC_FROM=
 set PORT=8080
+rem HTTPS_PORT：分享電腦螢幕用，0 = 關閉
+set HTTPS_PORT=8443
 rem ================================
 
 cd /d "%~dp0"
@@ -25,7 +27,7 @@ rem 鎖定守護：播放視窗被關掉時，只要後台沒有解除鎖定，�
 if exist %CHROME% (
   start "" /wait %CHROME% --kiosk --noerrdialogs --disable-infobars --autoplay-policy=no-user-gesture-required --disable-session-crashed-bubble --disable-features=Translate --user-data-dir="%~dp0data\chrome-profile" http://localhost:%PORT%/
 ) else (
-  start "" /wait msedge --kiosk http://localhost:%PORT%/ --edge-kiosk-type=fullscreen --no-first-run --user-data-dir="%~dp0data\edge-profile"
+  start "" /wait msedge --autoplay-policy=no-user-gesture-required --kiosk http://localhost:%PORT%/ --edge-kiosk-type=fullscreen --no-first-run --user-data-dir="%~dp0data\edge-profile"
 )
 curl -s http://localhost:%PORT%/api/lock | find "false" >nul && goto unlocked
 timeout /t 2 /nobreak >nul

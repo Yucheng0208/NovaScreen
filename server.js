@@ -417,12 +417,20 @@ function requestPin(key, ip) {
   pending.set(hashKey(nk), x);
   return { key: nk, pin: x.pin, expiresAt: x.exp };
 }
+// 播放端電腦回報的 AirPlay 狀態：狀態,名稱（一般大屏沒有）
+function playerAir(req) {
+  const [st, name] = String(req.headers['x-player'] || '').split(',');
+  if (!['running', 'stopped', 'missing', 'mac'].includes(st)) return null;
+  let n = '';
+  try { n = decodeURIComponent(name || ''); } catch {}
+  return { state: st, name: cleanName(n) };
+}
 function screenList() {
   prunePending();
   const row = (id, name, x) => {
     const s = seen.get(id);
     const ip = s ? s.ip : x.ip;
-    return { id, name, ip, at: s ? s.at : 0, version: s ? s.version : 0, online: !!s && Date.now() - s.at < 20e3, cast: casting.brief(id),
+    return { id, name, ip, at: s ? s.at : 0, version: s ? s.version : 0, online: !!s && Date.now() - s.at < 20e3, cast: casting.brief(id), ...(s && s.air ? { air: s.air } : {}),
       pairedAt: x.pairedAt || 0, sameNet: sameSubnet(ip) };
   };
   return {
@@ -485,7 +493,7 @@ const handler = async (req, res) => {
         if (isPreview(req)) return send(res, 200, { ...state, locked: lock.locked });
         return send(res, 403, { error: '這台大屏尚未配對', unpaired: true, lang: state.settings.lang });
       }
-      seen.set(dev ? dev.id : 'host', { at: Date.now(), version: Number(url.searchParams.get('v')) || 0, ip: clientIP(req) });
+      seen.set(dev ? dev.id : 'host', { at: Date.now(), version: Number(url.searchParams.get('v')) || 0, ip: clientIP(req), air: playerAir(req) });
       // 播放端電腦跟著主機開關 AirPlay（一般大屏用不到，不給 PIN）
       return send(res, 200, { ...state, locked: lock.locked, ...(req.headers['x-player'] ? { airplay: airplay.conf } : {}) });
     }
@@ -821,7 +829,7 @@ let syncing = false;
 async function syncOnce() {
   if (syncing) return; syncing = true;
   try {
-    const r = await fetch(`${SYNC_FROM}/api/state?v=${state.version}`, { headers: { 'X-Screen-Key': syncPair.key, 'X-Player': '1' }, signal: AbortSignal.timeout(8000) });
+    const r = await fetch(`${SYNC_FROM}/api/state?v=${state.version}`, { headers: { 'X-Screen-Key': syncPair.key, 'X-Player': `${airplay.state()},${encodeURIComponent(airplay.name)}` }, signal: AbortSignal.timeout(8000) });
     if (r.status === 403 && (await r.clone().json().catch(() => ({}))).unpaired) { await requestHostPin(); syncOnce.offline = false; return; }
     if (!r.ok) throw new Error('主機回應 ' + r.status);
     const st = await r.json();
@@ -881,7 +889,7 @@ if (httpsPort && !SYNC_FROM) {
   }
   const secure = https.createServer({ key: tls.key, cert: tls.cert }, handler);
   secure.on('error', (e) => { console.log(`  HTTPS 無法啟動（${e.code || e.message}），不能分享電腦螢幕；可用 HTTPS_PORT 換一個連接埠`); httpsPort = 0; });
-  secure.listen(httpsPort, '0.0.0.0');
+  secure.listen(httpsPort, '0.0.0.0', () => console.log(`  分享電腦螢幕用的後台： https://${lanIPs()[0] || 'localhost'}:${httpsPort}/admin`));
 } else httpsPort = 0;
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(0)); // 讓 AirPlay 接收程式一起關掉
 

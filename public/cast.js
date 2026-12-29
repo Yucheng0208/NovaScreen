@@ -25,6 +25,9 @@
     // 有聲音的影片可能被瀏覽器擋下自動播放：先試有聲，不行就靜音
     function play(v) { v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }
 
+    // 被迫靜音時，點一下大屏就恢復聲音
+    document.addEventListener('click', () => { const v = box && box.querySelector('video'); if (v) v.muted = false; });
+
     async function show(cast) {
       clear();
       id = cast.id;

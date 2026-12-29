@@ -107,6 +107,8 @@
   const fileBtn = h('button', { type: 'button', onclick: () => file.click() }, h('i', { class: 'fa-solid fa-photo-film' }), ' 投影照片 / 影片');
   const hint = h('div', {});
   const air = h('div', { class: 'acard' });
+  const airPlayers = h('div', { class: 'ulist' });
+  let airOn = false;
   pane.replaceChildren(
     h('div', { class: 'acard' }, h('h3', {}, 'WiFi 投影'), h('p', { class: 'note', style: 'margin:0' }, '選擇要投影的大屏：'), list,
       h('div', { class: 'row', style: 'gap:10px' }, shareBtn, fileBtn, file), hint, msg), air);
@@ -142,7 +144,15 @@
 
   // ---------- AirPlay ----------
   async function setAir(body) { try { drawAir(await api('/api/airplay', body ? JSON_POST(body) : {})); } catch (e) { say(e.message); } }
+  // 播放端電腦各自接收 AirPlay，逐台顯示狀態
+  function drawAirPlayers() {
+    const T = { running: '等待連線中', stopped: '無法啟動', missing: '這台電腦沒有安裝 UxPlay', mac: 'Mac：請開啟系統內建的 AirPlay 接收器' };
+    airPlayers.replaceChildren(...(airOn ? screens.filter((x) => x.air && x.online) : []).map((x) => h('div', { class: 'urow srow' },
+      h('span', { class: 'dot' + (x.air.state === 'running' ? ' on' : '') }), h('span', { class: 'uname', 'data-no-i18n': '' }, x.air.name),
+      h('span', { class: 'smeta', 'data-no-i18n': '' }, x.name), h('span', {}, T[x.air.state]))));
+  }
   function drawAir(a) {
+    airOn = a.enabled; drawAirPlayers();
     const mac = a.platform === 'darwin' && !a.installed;
     const link = (href) => h('a', { href, target: '_blank', rel: 'noopener', 'data-no-i18n': '' }, href);
     const cb = h('input', { type: 'checkbox', checked: a.enabled, onchange: () => setAir({ enabled: cb.checked }) });
@@ -156,12 +166,13 @@
         ibtn('fa-solid fa-rotate', '換一組 PIN 碼', () => { if (confirm('換一組 PIN 碼後，所有裝置都要重新輸入。\n確定更換？')) setAir({ newPin: true }); })) : null,
       a.enabled && a.installed && !a.running && a.error ? h('code', {}, a.error) : null,
       a.enabled && a.running ? h('p', { class: 'note', style: 'margin:0' }, '在 iPhone / iPad 打開控制中心 →「螢幕鏡像輸出」→ 選擇上面的名稱，第一次連線要輸入 PIN 碼。') : null,
+      airPlayers,
       mac ? h('p', { class: 'note', style: 'margin:0' }, '這台主機是 Mac，不用安裝任何程式：到「系統設定 → 一般 → AirDrop 與接力」打開「AirPlay 接收器」即可，並建議開啟「需要密碼」。')
-        : !a.installed ? h('p', { class: 'note', style: 'margin:0' }, '接大屏的電腦要先安裝免費的 UxPlay，安裝後重新開啟這個開關：') : null,
+        : !a.installed ? h('p', { class: 'note', style: 'margin:0' }, '接大屏的電腦要先安裝免費的 UxPlay，安裝後會自動啟動：') : null,
       !mac && !a.installed ? link('https://github.com/FDH2/UxPlay') : null);
   }
 
-  window.drawCast = (s) => { screens = s; draw(); };
+  window.drawCast = (s) => { screens = s; draw(); drawAirPlayers(); };
   window.openCast = async () => { setAir(); refreshScreens(); try { info = await fetch('/api/info').then((r) => r.json()); } catch {} drawHint(); };
   draw(); drawHint();
 })();
