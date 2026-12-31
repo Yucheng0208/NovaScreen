@@ -23,6 +23,16 @@
     background: #f59e0b; opacity: 0; transition: opacity .5s; z-index: 10;
   }
   body.is-offline #offline { opacity: .7; }
+  .castbox { position: absolute; inset: 0; z-index: 100; background: #000; }
+  .castbox > * { width: 100%; height: 100%; object-fit: contain; display: block; }
+  /* 配對畫面 */
+  .pair { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 3vmin; padding: 4vmin; text-align: center;
+    background: radial-gradient(circle at 50% 30%, #26215c, #0b0d1a 70%); color: #fff; font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans", sans-serif; }
+  .pair img { height: 12vmin; }
+  .pair h1 { margin: 0; font-size: 5vmin; font-weight: 700; }
+  .pair .pin { font: 800 19vmin/1.1 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pair .pin i { display: inline-block; width: .35em; }
+  .pair p { margin: 0; font-size: 2.8vmin; line-height: 1.6; opacity: .8; max-width: 88vw; }
 </style>
 </head>
 <body>
@@ -31,6 +41,7 @@
 <div id="offline" title="連不到主機，正在播放最後一次的內容"></div>
 <script src="/i18n.js"></script>
 <script src="/render.js"></script>
+<script src="/cast.js"></script>
 <script>
 (() => {
   const { renderSlide, fitText, buildPlaylist, isVideo, mediaOf } = window.Signage;
@@ -45,11 +56,28 @@
   function lsGet() { try { return JSON.parse(localStorage.getItem(LS_KEY)); } catch { return null; } }
   function lsSet(s) { try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch {} }
 
+  // 配對金鑰：伺服器發的，存在這台設備的瀏覽器（不能存的瀏覽器就只放記憶體，重新整理要再配對）
+  const KEY_LS = 'signage-screen-key';
+  let screenKey = '';
+  try { screenKey = localStorage.getItem(KEY_LS) || ''; } catch {}
+  function authHeaders() {
+    const h = {};
+    if (screenKey) h['X-Screen-Key'] = screenKey;
+    // 管理者在自己的電腦預覽：同一個瀏覽器已登入後台就不用配對
+    try { const t = localStorage.getItem('signage-token'); if (t) h['X-Admin-Token'] = t; } catch {}
+    return h;
+  }
+
+  // 回傳：內容 / null（連不到主機，繼續播本機的） / { blocked }（主機有回應，但這台還不能播）
   async function fetchState() {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 4000);
     try {
-      const r = await fetch('/api/state?v=' + (state ? state.version : 0), { cache: 'no-store', signal: ctl.signal });
+      const r = await fetch('/api/state?v=' + (state ? state.version : 0), { cache: 'no-store', signal: ctl.signal, headers: authHeaders() });
+      if (r.status === 403) {
+        const j = await r.json();
+        if (j.unpaired || j.player) { document.body.classList.remove('is-offline'); return { blocked: j }; }
+      }
       if (!r.ok) throw new Error(r.status);
       document.body.classList.remove('is-offline');
       return await r.json();
@@ -225,8 +253,52 @@
     timer = setTimeout(next, (s.duration || state.settings.interval || 8) * 1000);
   }
 
+  // ---------- 配對 ----------
+  let shownPair = null; // 目前配對畫面上的內容，沒變就不重畫
+  function pairCard(pin, note) {
+    if (shownPair === pin + note) return;
+    shownPair = pin + note;
+    const el = document.createElement('div');
+    el.className = 'pair';
+    const add = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; el.append(e); return e; };
+    add('img').src = '/logo.png';
+    if (pin) {
+      add('h1', I18N.t('大屏配對碼'));
+      const d = add('div', '', 'pin');
+      d.append(pin.slice(0, 3), document.createElement('i'), pin.slice(3));
+      d.setAttribute('aria-label', pin);
+    }
+    add('p', I18N.t(note));
+    stage.removeAttribute('style'); // 用整個螢幕顯示，不受自訂輪播大小影響
+    stage.replaceChildren(el); cur = el;
+  }
+  // 尚未配對（或已被後台解除配對）：停止播放、清掉本機內容，顯示配對碼
+  async function showPairing(info) {
+    if (state || lsGet()) {
+      clearTimeout(timer);
+      state = null; playlist = []; idx = -1; shownPair = null;
+      try { localStorage.removeItem(LS_KEY); } catch {}
+      for (const b of blobs.values()) URL.revokeObjectURL(b.split('#')[0]);
+      blobs.clear();
+      for (const k of await idb.keys()) idb.del(k);
+    }
+    I18N.setLang(info.lang, false);
+    if (info.player) return pairCard('', info.error);
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 4000);
+    try {
+      const r = await fetch('/api/pair/request', { method: 'POST', headers: screenKey ? { 'X-Screen-Key': screenKey } : {}, signal: ctl.signal });
+      const j = await r.json();
+      if (!r.ok) return pairCard('', j.error);
+      if (j.key && j.key !== screenKey) { screenKey = j.key; try { localStorage.setItem(KEY_LS, j.key); } catch {} }
+      if (j.pin) pairCard(j.pin, '請在後台的「大屏配對」輸入這組數字，配對後會自動開始播放');
+    } catch {} finally { clearTimeout(t); }
+  }
+
   async function poll() {
     const st = await fetchState();
+    if (st && st.blocked) return showPairing(st.blocked);
+    if (st) shownPair = null;
     if (st && (!state || st.version !== state.version)) { lsSet(st); await apply(st); }
   }
 
@@ -243,6 +315,7 @@
   });
   document.addEventListener('fullscreenchange', () => { hint.style.opacity = document.fullscreenElement ? 0 : 1; });
   setTimeout(() => (hint.style.opacity = 0), 6000);
+  if (/NovaScreenTV/.test(navigator.userAgent)) hint.remove(); // 電視 App 本來就是全螢幕
 
   let idleT;
   function wake() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 2500); }
@@ -272,7 +345,9 @@
     bootCard('啟動中…');
     const fresh = await fetchState();
     const st = fresh || cached;
-    if (st) {
+    if (fresh && fresh.blocked) {
+      await showPairing(fresh.blocked);
+    } else if (st) {
       if (fresh) lsSet(fresh);
       await cacheImages(st);
       const wait = (st.settings.bootTest ?? bootSec) * 1000 - (Date.now() - started);
@@ -281,7 +356,10 @@
     } else {
       bootCard('連線中…（找不到主機，將自動重試）');
     }
-    setInterval(poll, 5000);
+    CastReceiver.start(stage, () => (screenKey ? { 'X-Screen-Key': screenKey } : {}));
+    // 等待配對時檢查得勤一點，後台輸入後馬上開始播放
+    const loop = async () => { try { await poll(); } catch {} setTimeout(loop, shownPair ? 2000 : 5000); };
+    setTimeout(loop, shownPair ? 2000 : 5000);
   })();
 })();
 </script>

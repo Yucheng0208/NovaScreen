@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 電視看得遠，遙控器選到的按鈕要很明顯 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape><solid android:color="#7a5cff" /><stroke android:width="3dp" android:color="#ffffff" /><corners android:radius="8dp" /></shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape><solid android:color="#7a5cff" /><corners android:radius="8dp" /></shape>
+    </item>
+    <item>
+        <shape><solid android:color="#2a2d42" /><corners android:radius="8dp" /></shape>
+    </item>
+</selector>

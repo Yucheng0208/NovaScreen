@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">NovaScreen</string>
+    <string name="setup_title">Connect to NovaScreen</string>
+    <string name="searching">Looking for the host on this network…</string>
+    <string name="choose">Choose your host:</string>
+    <string name="not_found">No host found. Make sure the host is running and this TV is on the same network.</string>
+    <string name="search_again">Search again</string>
+    <string name="manual">Or enter the host address:</string>
+    <string name="connect">Connect</string>
+    <string name="connecting">Connecting to the host…</string>
+    <string name="unreachable">Cannot reach a NovaScreen host at this address.</string>
+    <string name="bad_address">That address is not valid. Example: 192.168.1.50</string>
+    <string name="autostart">Open automatically when the TV starts</string>
+    <string name="overlay_note">This TV needs the “Display over other apps” permission to open automatically after it starts.</string>
+    <string name="overlay_grant">Allow</string>
+    <string name="overlay_adb">This TV has no such settings page. Run this from a computer:</string>
+    <string name="old_title">Android System WebView is too old</string>
+    <string name="old_text">This TV has version %1$d; version %2$d or later is needed. Update “Android System WebView” in the Play Store, then open NovaScreen again.</string>
+    <string name="old_update">Open Play Store</string>
+    <string name="old_continue">Continue anyway</string>
+    <string name="menu_resume">Resume</string>
+    <string name="menu_reload">Reload</string>
+    <string name="menu_host">Change host / settings</string>
+    <string name="menu_exit">Exit</string>
+</resources>

@@ -1,0 +1,30 @@
+plugins { id 'com.android.application' version '8.7.3' }
+
+// 簽章金鑰不放進 Git：把 keystore.properties 與 .jks 放在 android/ 資料夾
+// （storeFile、storePassword、keyAlias、keyPassword）。更新 App 必須用同一把金鑰
+def signing = new Properties()
+def signingFile = rootProject.file('keystore.properties')
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace 'tw.novascreen.tv'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'tw.novascreen.tv'
+        minSdk 23
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        if (signingFile.exists()) release {
+            storeFile rootProject.file(signing.storeFile)
+            storePassword signing.storePassword
+            keyAlias signing.keyAlias
+            keyPassword signing.keyPassword
+        }
+    }
+    buildTypes {
+        release { if (signingFile.exists()) signingConfig signingConfigs.release }
+    }
+}

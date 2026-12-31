@@ -7,6 +7,8 @@ export DEFAULT_PASSWORD="a12345678"
 export ADMIN_IPS=""
 export SYNC_FROM=""
 export PORT=8080
+# HTTPS_PORT：分享電腦螢幕用，0 = 關閉
+export HTTPS_PORT=8443
 # ================================
 
 cd "$(dirname "$0")"

@@ -1,6 +1,7 @@
 // NovaScreen 星耀視界 伺服器（不需安裝任何套件，只要 Node.js 18+）
-// 啟動：node server.js     （可用環境變數 PORT、ADMIN_PASSWORD、ADMIN_IPS、SYNC_FROM、DATA_DIR）
+// 啟動：node server.js     （可用環境變數 PORT、HTTPS_PORT、ADMIN_PASSWORD、ADMIN_IPS、SYNC_FROM、DATA_DIR）
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -8,8 +9,13 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
+const { selfSigned } = require('./cert');
+const { createAirplay } = require('./airplay');
+const { createCasting } = require('./casting');
 
 const PORT = Number(process.env.PORT) || 8080;
+// HTTPS（自簽憑證）：只有分享電腦螢幕需要，0 = 不開
+let httpsPort = process.env.HTTPS_PORT === undefined || process.env.HTTPS_PORT === '' ? 8443 : Number(process.env.HTTPS_PORT) || 0;
 const PASSWORD = process.env.ADMIN_PASSWORD || '';
 // 允許管理的電腦 IP，逗號分隔，例如 ADMIN_IPS=192.168.1.20,192.168.1.21
 // 播放端模式：SYNC_FROM=http://辦公室主機IP:8080
@@ -62,6 +68,7 @@ const MIME = {
   '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf',
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime',
+  '.apk': 'application/vnd.android.package-archive',
 };
 const MEDIA_EXT = {
   'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp',
@@ -191,6 +198,7 @@ const htmlMedia = (h) => [...String(h || '').matchAll(/\/uploads\/[a-f0-9]{16,}\
 function cleanupUploads() {
   const used = new Set([...state.slides, ...draft.slides].flatMap(slideMedia)
     .concat([state, draft].flatMap((x) => (x.settings.widgets || []).map((w) => w.logo).filter(Boolean)))
+    .concat([...casting.casts.values()].map((c) => c.url).filter(Boolean)) // 正在投影的檔案
     .map((u) => path.basename(u)));
   for (const f of fs.readdirSync(UPLOADS)) {
     if (used.has(f)) continue;
@@ -354,9 +362,105 @@ function findSoffice() {
   return c.find((p) => p && fs.existsSync(p)) || null;
 }
 
-const screens = new Map(); // 各大屏最後一次來抓資料的時間與版本
+// ---------- 大屏配對 ----------
+// 大屏第一次打開播放網址會顯示 6 碼配對碼，管理者在後台輸入後才能取得內容，
+// 這樣就能確定「哪個名稱」對應「哪一台實體設備」（IP 會變、也看不出是哪一台）。
+//   - 大屏拿到的是伺服器產生的長金鑰（存在大屏的瀏覽器），配對碼只用來讓管理者指認這台設備
+//   - 主機本身（方式 B 的播放視窗）不用配對
+const SCREENS = path.join(DATA, 'screens.json');
+const PIN_MS = 5 * 60e3;        // 配對碼有效時間
+const MAX_PENDING = 200, MAX_PENDING_PER_IP = 10;
+let paired = readJSON(SCREENS, []); // [{ id, name, keyHash, ip, pairedAt, by }]
+if (!Array.isArray(paired)) paired = [];
+const pending = new Map();      // keyHash → { pin, exp, ip, at }，等待配對的大屏
+const seen = new Map();         // 大屏 id → { at, version, ip }，最後一次來抓資料的時間與版本
+const hashKey = (k) => crypto.createHash('sha256').update(String(k)).digest('hex');
+const screenKey = (req) => String(req.headers['x-screen-key'] || '').slice(0, 128);
+const pairedBy = (key) => (key ? paired.find((x) => x.keyHash === hashKey(key)) : undefined);
+const cleanName = (v) => str(v, 40).replace(/\s+/g, ' ').trim();
 
-const server = http.createServer(async (req, res) => {
+// 主機本身：localhost，或用主機自己的 IP 連回來
+function isHost(req) {
+  const ip = clientIP(req);
+  return ip === '::1' || ip.startsWith('127.') || lanIPs().includes(ip);
+}
+// 是否和主機在同一個網段（只用來提醒管理者，不擋跨 VLAN 的辦公室網路）
+function sameSubnet(ip) {
+  const n = (a) => a.split('.').reduce((v, x) => v * 256 + Number(x), 0) >>> 0;
+  if (!/^\d+(\.\d+){3}$/.test(ip)) return false;
+  return Object.values(os.networkInterfaces()).flat().some((i) => i && i.family === 'IPv4'
+    && ((n(i.address) & n(i.netmask)) >>> 0) === ((n(ip) & n(i.netmask)) >>> 0));
+}
+// 後台登入者從自己的電腦預覽播放畫面；只檢查、不延長登入時間（否則開著預覽就永遠不會登出）
+function isPreview(req) {
+  if (!ipAllowed(req)) return false;
+  const s = sessions.get(String(req.headers['x-admin-token'] || ''));
+  return !!s && s.exp > Date.now() && !mustChange(s);
+}
+function newPin() {
+  const used = new Set([...pending.values()].map((x) => x.pin));
+  let pin;
+  do pin = String(crypto.randomInt(1e6)).padStart(6, '0'); while (used.has(pin));
+  return pin;
+}
+function prunePending() { for (const [k, x] of pending) if (x.exp < Date.now()) pending.delete(k); }
+// 大屏要配對碼：帶著自己的金鑰來就給同一組，過期或沒有就發新的；名額滿了回傳 null
+function requestPin(key, ip) {
+  prunePending();
+  const old = key && pending.get(hashKey(key));
+  if (old) { old.at = Date.now(); old.ip = ip; return { key, pin: old.pin, expiresAt: old.exp }; }
+  // 同一台一直要新的（例如瀏覽器不能存資料）：淘汰它最舊的那組，不佔滿名額
+  const mine = [...pending].filter(([, x]) => x.ip === ip);
+  if (mine.length >= MAX_PENDING_PER_IP) pending.delete(mine[0][0]);
+  if (pending.size >= MAX_PENDING) return null;
+  const nk = crypto.randomBytes(32).toString('hex');
+  const x = { pin: newPin(), exp: Date.now() + PIN_MS, ip, at: Date.now() };
+  pending.set(hashKey(nk), x);
+  return { key: nk, pin: x.pin, expiresAt: x.exp };
+}
+// 播放端電腦回報的 AirPlay 狀態：狀態,名稱（一般大屏沒有）
+function playerAir(req) {
+  const [st, name] = String(req.headers['x-player'] || '').split(',');
+  if (!['running', 'stopped', 'missing', 'mac'].includes(st)) return null;
+  let n = '';
+  try { n = decodeURIComponent(name || ''); } catch {}
+  return { state: st, name: cleanName(n) };
+}
+function screenList() {
+  prunePending();
+  const row = (id, name, x) => {
+    const s = seen.get(id);
+    const ip = s ? s.ip : x.ip;
+    return { id, name, ip, at: s ? s.at : 0, version: s ? s.version : 0, online: !!s && Date.now() - s.at < 20e3, cast: casting.brief(id), ...(s && s.air ? { air: s.air } : {}),
+      pairedAt: x.pairedAt || 0, sameNet: sameSubnet(ip) };
+  };
+  return {
+    screens: [...(seen.has('host') ? [{ ...row('host', '主機本身', {}), host: true, sameNet: true }] : []),
+      ...paired.map((x) => row(x.id, x.name, x))],
+    // 只告訴後台「有誰在等」，不給配對碼：一定要看到大屏畫面才能配對
+    pending: [...pending.values()].filter((x) => Date.now() - x.at < 20e3).map((x) => ({ ip: x.ip, sameNet: sameSubnet(x.ip) })),
+  };
+}
+
+const airplay = createAirplay(DATA);
+const casting = createCasting({ hostIPs: () => (lanIPs().length ? lanIPs() : ['127.0.0.1']) });
+// 這個請求是哪一台大屏（沒配對回傳 null）
+function screenOf(req) {
+  const dev = pairedBy(screenKey(req));
+  return dev ? dev.id : isHost(req) ? 'host' : null;
+}
+// 播放端的畫面向本機要投影，轉給主機（主機才知道誰在投影）
+async function relayCast(req, res, url) {
+  const ctl = new AbortController();
+  res.on('close', () => ctl.abort());
+  const body = req.method === 'POST' ? await readBody(req, 1e5) : undefined;
+  try {
+    const r = await fetch(SYNC_FROM + url.pathname + url.search, { method: req.method, body, headers: { 'X-Screen-Key': syncPair.key }, signal: ctl.signal });
+    send(res, r.status, Buffer.from(await r.arrayBuffer()));
+  } catch { if (!res.destroyed) send(res, 502, { error: '連不到主機' }); }
+}
+
+const handler = async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     const p = decodeURIComponent(url.pathname);
@@ -378,8 +482,33 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/state' && req.method === 'GET') {
-      screens.set(clientIP(req), { at: Date.now(), version: Number(url.searchParams.get('v')) || 0 });
-      return send(res, 200, { ...state, locked: lock.locked });
+      const host = isHost(req);
+      if (SYNC_FROM) {
+        // 播放端：只給這台電腦自己播放；還沒和主機配對時，畫面改顯示主機發的配對碼
+        if (!host) return send(res, 403, { error: '這台是大屏播放端，請改用主機的播放網址', player: true });
+        if (syncPair.pin) return send(res, 403, { error: '這台大屏尚未配對', unpaired: true, lang: state.settings.lang });
+        return send(res, 200, { ...state, locked: lock.locked });
+      }
+      const dev = pairedBy(screenKey(req));
+      if (!dev && !host) {
+        if (isPreview(req)) return send(res, 200, { ...state, locked: lock.locked });
+        return send(res, 403, { error: '這台大屏尚未配對', unpaired: true, lang: state.settings.lang });
+      }
+      seen.set(dev ? dev.id : 'host', { at: Date.now(), version: Number(url.searchParams.get('v')) || 0, ip: clientIP(req), air: playerAir(req) });
+      // 播放端電腦跟著主機開關 AirPlay（一般大屏用不到，不給 PIN）
+      return send(res, 200, { ...state, locked: lock.locked, ...(req.headers['x-player'] ? { airplay: airplay.conf } : {}) });
+    }
+    // 大屏索取配對碼（不需要登入）
+    if (p === '/api/pair/request' && req.method === 'POST') {
+      req.resume();
+      if (SYNC_FROM) {
+        if (!isHost(req)) return send(res, 403, { error: '這台是大屏播放端，請改用主機的播放網址', player: true });
+        return send(res, 200, syncPair.pin ? { pin: syncPair.pin } : { paired: true });
+      }
+      const key = screenKey(req);
+      if (pairedBy(key)) return send(res, 200, { paired: true });
+      const r = requestPin(key, clientIP(req));
+      return r ? send(res, 200, r) : send(res, 429, { error: '等待配對的大屏太多，請稍後再試' });
     }
     if (p === '/api/lock' && req.method === 'GET') return send(res, 200, { locked: lock.locked });
     if (p === '/api/lock' && req.method === 'POST') {
@@ -474,11 +603,93 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { token: newSession(ss.user) });
       }
     }
-    if (p === '/api/screens') {
-      if (!authed(req)) return send(res, 401, { error: '請先登入' });
-      return send(res, 200, [...screens].map(([ip, s]) => ({ ip, ...s, online: Date.now() - s.at < 20e3 })));
+    // ---------- 投影：大屏端 ----------
+    if (['/api/cast/poll', '/api/cast/answer', '/api/cast/end'].includes(p)) {
+      if (SYNC_FROM) return isHost(req) ? relayCast(req, res, url) : send(res, 403, { error: '這台是大屏播放端，請改用主機的播放網址' });
+      const sid = screenOf(req);
+      if (!sid) { req.resume(); return send(res, 403, { error: '這台大屏尚未配對' }); }
+      if (p === '/api/cast/poll' && req.method === 'GET') {
+        return casting.poll(sid, str(url.searchParams.get('c'), 64), str(url.searchParams.get('have'), 64), req, res, (cast) => send(res, 200, { cast }));
+      }
+      if (req.method !== 'POST') return send(res, 405, { error: '不支援的操作' });
+      const body = JSON.parse((await readBody(req, 1e5)).toString('utf8') || '{}');
+      const c = casting.casts.get(sid);
+      if (!c || c.id !== body.id) return send(res, 404, { error: '投影已結束' });
+      if (p === '/api/cast/answer') c.answer = casting.fixSdp(str(body.answer, 1e5), clientIP(req));
+      else casting.end(sid, body.reason === 'unsupported' ? 'unsupported' : 'failed');
+      return send(res, 200, { ok: true });
     }
-    if (p === '/api/info') return send(res, 200, { ips: lanIPs(), addrs: lanAddrs(), hostname: hostName(), port: PORT, player: !!SYNC_FROM });
+    // ---------- 投影：管理者端 ----------
+    if (p === '/api/cast' || p === '/api/airplay') {
+      const ss = sessionOf(req);
+      if (!ss) { req.resume(); return send(res, 401, { error: '請先登入' }); }
+      if (SYNC_FROM) { req.resume(); return send(res, 400, { error: '請到主機後台操作' }); }
+      const body = req.method === 'POST' ? JSON.parse((await readBody(req, 1e5)).toString('utf8') || '{}') : {};
+      if (p === '/api/airplay') {
+        if (req.method === 'POST') airplay.set({ enabled: body.enabled === undefined ? airplay.conf.enabled : body.enabled === true, pin: body.newPin ? airplay.makePin() : airplay.conf.pin });
+        return send(res, 200, airplay.status());
+      }
+      if (req.method === 'POST') {
+        const sc = screenList().screens.find((x) => x.id === body.screen);
+        if (!sc) return send(res, 404, { error: '找不到這台大屏' });
+        if (!sc.online) return send(res, 409, { error: '這台大屏目前離線' });
+        const info = { by: ss.user };
+        if (body.kind === 'screen' && typeof body.offer === 'string') Object.assign(info, { kind: 'screen', offer: casting.fixSdp(body.offer.slice(0, 1e5), clientIP(req)) });
+        else if (body.kind === 'media' && isUpload(body.url)) Object.assign(info, { kind: 'media', url: body.url });
+        else return send(res, 400, { error: '投影內容不正確' });
+        return send(res, 200, { id: casting.start(sc.id, info).id });
+      }
+      const id = str(url.searchParams.get('id'), 64);
+      const hit = casting.byId(id);
+      if (!hit) return send(res, 404, { error: '投影已結束', reason: casting.ended.get(id) || 'gone' });
+      if (req.method === 'GET') { hit[1].at = Date.now(); return send(res, 200, { answer: hit[1].answer || null }); }
+      if (req.method === 'DELETE') { casting.end(hit[0], 'stopped'); return send(res, 200, { ok: true }); }
+      return send(res, 405, { error: '不支援的操作' });
+    }
+    // 大屏管理：清單 / 用配對碼配對 / 改名 / 解除配對
+    if (p === '/api/screens') {
+      const ss = sessionOf(req);
+      if (!ss) return send(res, 401, { error: '請先登入' });
+      if (req.method === 'GET') return send(res, 200, screenList());
+      if (SYNC_FROM) return send(res, 400, { error: '請到主機後台配對大屏' });
+      const body = req.method === 'DELETE' ? {} : JSON.parse((await readBody(req, 1e4)).toString('utf8') || '{}');
+      if (req.method === 'POST') {
+        const pin = String(body.pin || '').replace(/\s/g, '');
+        if (!/^\d{6}$/.test(pin)) return send(res, 400, { error: '請輸入大屏上的 6 碼數字' });
+        prunePending();
+        const hit = [...pending].find(([, x]) => x.pin === pin);
+        if (!hit) return send(res, 404, { error: '配對碼不正確或已過期，請看大屏上目前顯示的數字' });
+        let n = paired.length + 1;
+        while (paired.some((x) => x.name === `大屏 ${n}`)) n++;
+        const dev = { id: crypto.randomBytes(8).toString('hex'), name: cleanName(body.name) || `大屏 ${n}`, keyHash: hit[0],
+          ip: hit[1].ip, pairedAt: Date.now(), by: ss.user };
+        paired.push(dev);
+        pending.delete(hit[0]);
+        seen.set(dev.id, { at: hit[1].at, version: 0, ip: dev.ip }); // 還沒來抓內容前顯示「更新中」而不是離線
+        writeJSON(SCREENS, paired);
+        console.log(`[${new Date().toLocaleString()}] 已配對大屏「${dev.name}」（${dev.ip}，由 ${ss.user} 操作）`);
+        return send(res, 200, { ...screenList(), name: dev.name });
+      }
+      const dev = paired.find((x) => x.id === url.searchParams.get('id'));
+      if (!dev) return send(res, 404, { error: '找不到這台大屏' });
+      if (req.method === 'PATCH') {
+        const name = cleanName(body.name);
+        if (!name) return send(res, 400, { error: '請輸入大屏名稱' });
+        dev.name = name;
+        writeJSON(SCREENS, paired);
+        return send(res, 200, screenList());
+      }
+      if (req.method === 'DELETE') {
+        paired = paired.filter((x) => x !== dev);
+        seen.delete(dev.id);
+        casting.end(dev.id, 'unpaired');
+        writeJSON(SCREENS, paired);
+        console.log(`[${new Date().toLocaleString()}] 已解除配對「${dev.name}」（由 ${ss.user} 操作）`);
+        return send(res, 200, screenList());
+      }
+      return send(res, 405, { error: '不支援的操作' });
+    }
+    if (p === '/api/info') return send(res, 200, { app: 'NovaScreen', ips: lanIPs(), addrs: lanAddrs(), hostname: hostName(), port: PORT, httpsPort, player: !!SYNC_FROM });
 
     if (p.startsWith('/api/draft') || p === '/api/publish' || (p === '/api/upload' && req.method === 'POST') || p === '/api/convert' || p === '/api/fetch') {
       if (!ipAllowed(req)) return send(res, 403, { error: '這台電腦沒有管理權限' });
@@ -574,8 +785,19 @@ const server = http.createServer(async (req, res) => {
 
     if (p.startsWith('/uploads/')) {
       const name = path.basename(p);
+      // 投影的照片 / 影片只在主機上，播放端直接轉送
+      if (SYNC_FROM && isUpload(p) && isHost(req) && !fs.existsSync(path.join(UPLOADS, name))) {
+        const r = await fetch(SYNC_FROM + p, { headers: req.headers.range ? { Range: req.headers.range } : {} });
+        const h = { 'Cache-Control': 'no-store' };
+        for (const k of ['content-type', 'content-length', 'content-range', 'accept-ranges']) if (r.headers.get(k)) h[k] = r.headers.get(k);
+        res.writeHead(r.status, h);
+        return r.body ? pipeline(Readable.fromWeb(r.body), res).catch(() => {}) : res.end();
+      }
       return serveFile(req, res, path.join(UPLOADS, name), 'no-store');
     }
+
+    // 電視 App：遙控器打字不方便，給一個短網址
+    if (p === '/tv') { res.writeHead(302, { Location: '/novascreen-tv.apk' }); return res.end(); }
 
     // LOGO：有 logo.png 就用，沒有就用向量版 logo.svg
     if (p === '/logo.png' && !fs.existsSync(path.join(PUBLIC, 'logo.png'))) return serveFile(req, res, path.join(PUBLIC, 'logo.svg'));
@@ -587,18 +809,38 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     send(res, e.code === 413 ? 413 : 400, { error: e.message });
   }
-});
+};
+const server = http.createServer(handler);
 
 // ---------- 播放端同步 ----------
+// 播放端自己就是一台大屏：向主機要配對碼，顯示在本機的播放畫面上，配對後用金鑰抓內容
+const SYNC_PAIR = path.join(DATA, 'pair.json');
+const syncPair = { key: '', pin: '' };
+if (SYNC_FROM) {
+  const saved = readJSON(SYNC_PAIR, null);
+  if (saved && saved.host === SYNC_FROM) syncPair.key = String(saved.key || ''); // 換主機要重新配對
+}
+async function requestHostPin() {
+  const r = await fetch(`${SYNC_FROM}/api/pair/request`, { method: 'POST', headers: { 'X-Screen-Key': syncPair.key }, signal: AbortSignal.timeout(8000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || '主機回應 ' + r.status);
+  if (j.paired) return; // 剛好配對完成，下一輪就會抓到內容
+  if (j.key !== syncPair.key) { syncPair.key = j.key; writeJSON(SYNC_PAIR, { host: SYNC_FROM, key: j.key }); }
+  if (j.pin !== syncPair.pin) console.log(`[${new Date().toLocaleString()}] 尚未配對，請在主機後台「大屏配對」輸入配對碼：${j.pin}`);
+  syncPair.pin = j.pin;
+}
 let syncing = false;
 async function syncOnce() {
   if (syncing) return; syncing = true;
   try {
-    const r = await fetch(`${SYNC_FROM}/api/state?v=${state.version}`, { signal: AbortSignal.timeout(8000) });
+    const r = await fetch(`${SYNC_FROM}/api/state?v=${state.version}`, { headers: { 'X-Screen-Key': syncPair.key, 'X-Player': `${airplay.state()},${encodeURIComponent(airplay.name)}` }, signal: AbortSignal.timeout(8000) });
+    if (r.status === 403 && (await r.clone().json().catch(() => ({}))).unpaired) { await requestHostPin(); syncOnce.offline = false; return; }
     if (!r.ok) throw new Error('主機回應 ' + r.status);
     const st = await r.json();
+    if (syncPair.pin) { syncPair.pin = ''; console.log(`[${new Date().toLocaleString()}] 已和主機配對完成`); }
     if (typeof st.locked === 'boolean' && st.locked !== lock.locked) { lock = { locked: st.locked, at: Date.now(), by: 'host' }; writeJSON(LOCK, lock); }
-    delete st.locked;
+    if (st.airplay) airplay.set({ enabled: st.airplay.enabled === true, pin: String(st.airplay.pin) });
+    delete st.locked; delete st.airplay;
     if (st.version === state.version) return;
     const urls = [...new Set(st.slides.flatMap(slideMedia).concat((st.settings.widgets || []).map((w) => w.logo)))].filter(isUpload);
     let n = 0;
@@ -622,7 +864,11 @@ async function syncOnce() {
   } finally { syncing = false; }
   syncOnce.offline = false;
 }
-if (SYNC_FROM) { syncOnce(); setInterval(syncOnce, 10e3); }
+if (SYNC_FROM) {
+  // 等待配對時檢查得勤一點，輸入配對碼後馬上就有畫面
+  const loop = async () => { await syncOnce(); setTimeout(loop, syncPair.pin ? 3e3 : 10e3); };
+  loop();
+}
 
 // 網路變動時（換 Wi-Fi、DHCP 給了新 IP）在伺服器視窗印出新的網址
 let lastIPs = lanIPs().join(',');
@@ -635,6 +881,22 @@ setInterval(() => {
   if (!lanIPs().length) console.log('  目前沒有連上任何網路');
 }, 10e3).unref();
 
+// ---------- HTTPS（分享電腦螢幕用）----------
+if (httpsPort && !SYNC_FROM) {
+  const TLS = path.join(DATA, 'tls.json');
+  let tls = readJSON(TLS, null);
+  if (!tls || !(tls.expires > Date.now() + 30 * 86400e3)) {
+    const short = hostName().replace(/\.local$/, '');
+    tls = selfSigned([...new Set(['localhost', short, hostName(), '127.0.0.1', ...lanIPs()].filter(Boolean))]);
+    writeJSON(TLS, tls);
+    try { fs.chmodSync(TLS, 0o600); } catch {}
+  }
+  const secure = https.createServer({ key: tls.key, cert: tls.cert }, handler);
+  secure.on('error', (e) => { console.log(`  HTTPS 無法啟動（${e.code || e.message}），不能分享電腦螢幕；可用 HTTPS_PORT 換一個連接埠`); httpsPort = 0; });
+  secure.listen(httpsPort, '0.0.0.0', () => console.log(`  分享電腦螢幕用的後台： https://${lanIPs()[0] || 'localhost'}:${httpsPort}/admin`));
+} else httpsPort = 0;
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(0)); // 讓 AirPlay 接收程式一起關掉
+
 server.listen(PORT, '0.0.0.0', () => {
   if (SYNC_FROM) {
     console.log(`\nNovaScreen 星耀視界（大屏播放端）已啟動\n\n  主機：${SYNC_FROM}\n  本機播放：http://localhost:${PORT}/\n  檔案存在：${UPLOADS}\n`);
@@ -646,6 +908,7 @@ server.listen(PORT, '0.0.0.0', () => {
     console.log(`  大屏播放： http://${ip}:${PORT}/`);
     console.log(`  後台管理： http://${ip}:${PORT}/admin\n`);
   }
+  console.log(`  已配對的大屏：${paired.length} 台（新的大屏會顯示 6 碼配對碼，請到後台「大屏配對」輸入）\n`);
   if (!ips.length) console.log(`  http://localhost:${PORT}/  （找不到區網 IP）`);
   if (hostName()) console.log(`  電腦名稱網址（IP 變了也能用，建議給大屏）： http://${hostName()}:${PORT}/\n`);
   console.log(PASSWORD ? '  後台密碼：使用 ADMIN_PASSWORD。' : (auth.users.length ? `  後台帳號：${auth.users.length} 個。${auth.users.some((u) => u.isDefault) ? `（${auth.users.filter((u) => u.isDefault).map((u) => u.username).join('、')} 尚未變更預設密碼）` : ''}` : '  第一次打開後台時會要求建立管理帳號。'));
