@@ -5,3 +5,10 @@ data/
 Thumbs.db
 node_modules/
 *.log
+
+# Android 簽章金鑰與編譯產物 — 不要上傳
+android/keystore.properties
+*.jks
+android/.gradle/
+android/local.properties
+android/**/build/

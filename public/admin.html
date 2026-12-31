@@ -678,6 +678,17 @@
     </div>
 
     <div class="group">
+      <h2>Android 電視 App</h2>
+      <p class="sub">Android 電視或電視盒（Android 6 以上）可以安裝 App：自動尋找主機、全螢幕播放、開機自動打開。</p>
+      <div class="urlcards" id="helpTv"></div>
+      <ol class="steps">
+        <li><b>下載</b><span>在電視的瀏覽器輸入上方網址下載；電視沒有瀏覽器時，用手機或電腦下載後以 USB 隨身碟安裝。</span></li>
+        <li><b>安裝</b><span>出現「不明來源」提示時，允許該程式安裝，再打開 NovaScreen。</span></li>
+        <li><b>選擇主機並配對</b><span>App 會列出找到的主機，選擇後在後台輸入電視上的 6 碼配對碼。</span></li>
+      </ol>
+    </div>
+
+    <div class="group">
       <h2>投影到大屏</h2>
       <ul class="tips">
         <li><i class="fa-solid fa-desktop"></i> 電腦螢幕：到「投影」分頁選擇大屏，按「分享電腦螢幕」。</li>
@@ -1743,6 +1754,8 @@ function renderHelpUrls(info) {
     } }, h('i', { class: 'fa-regular fa-copy' }), ' 複製');
     return h('div', { class: 'urlcard' }, h('i', { class: icon }), h('div', {}, h('b', {}, title), h('code', { title: url }, url)), b);
   };
+  const tv = hostList(info).find((x) => isIP(x.host)) || hostList(info)[0]; // 很多電視解析不了 .local，給 IP
+  $('#helpTv').replaceChildren(card('fa-brands fa-android', 'App 下載網址', `http://${tv.host}:${info.port}/tv`));
   $('#helpUrls').replaceChildren(...hostList(info).map(({ host, label, icon }) => h('div', { class: 'urlgroup' },
     h('div', { class: 'urlgroup-h' }, h('i', { class: icon }), ' ', label),
     card('fa-solid fa-tv', '播放網址（給大屏）', `http://${host}:${info.port}/`),

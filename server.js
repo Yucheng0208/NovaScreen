@@ -68,6 +68,7 @@ const MIME = {
   '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf',
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime',
+  '.apk': 'application/vnd.android.package-archive',
 };
 const MEDIA_EXT = {
   'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp',
@@ -688,7 +689,7 @@ const handler = async (req, res) => {
       }
       return send(res, 405, { error: '不支援的操作' });
     }
-    if (p === '/api/info') return send(res, 200, { ips: lanIPs(), addrs: lanAddrs(), hostname: hostName(), port: PORT, httpsPort, player: !!SYNC_FROM });
+    if (p === '/api/info') return send(res, 200, { app: 'NovaScreen', ips: lanIPs(), addrs: lanAddrs(), hostname: hostName(), port: PORT, httpsPort, player: !!SYNC_FROM });
 
     if (p.startsWith('/api/draft') || p === '/api/publish' || (p === '/api/upload' && req.method === 'POST') || p === '/api/convert' || p === '/api/fetch') {
       if (!ipAllowed(req)) return send(res, 403, { error: '這台電腦沒有管理權限' });
@@ -794,6 +795,9 @@ const handler = async (req, res) => {
       }
       return serveFile(req, res, path.join(UPLOADS, name), 'no-store');
     }
+
+    // 電視 App：遙控器打字不方便，給一個短網址
+    if (p === '/tv') { res.writeHead(302, { Location: '/novascreen-tv.apk' }); return res.end(); }
 
     // LOGO：有 logo.png 就用，沒有就用向量版 logo.svg
     if (p === '/logo.png' && !fs.existsSync(path.join(PUBLIC, 'logo.png'))) return serveFile(req, res, path.join(PUBLIC, 'logo.svg'));

@@ -235,6 +235,15 @@ Ticker: one message per line, you can upload a logo as a separator, adjust size 
 - A browser that is signed in to the console can open the playback URL as a preview without pairing.
 - **When updating from an older version:** every existing screen except the host's own player window will show a code and must be paired once.
 
+### Android TV app
+
+- **Works on:** Android TVs and TV boxes (Android 6 or later, with Android System WebView 105 or later; the app tells you if it is too old). Not for Samsung (Tizen), LG (webOS) or Apple TV.
+- **Install:** open `http://HOST_IP:8080/tv` in the TV's browser, or download it on a phone / computer and install from USB. Allow "unknown sources" if asked.
+- **Use:** the app finds the host automatically (you can also type its IP); then pair with the 6-digit code as usual. If the host's IP changes, the app finds it again without re-pairing. If the host is off, the TV can still restart and play stored content.
+- **Open at startup:** Android 10 or later needs the "Display over other apps" permission. If the TV has no such settings page, run `adb shell appops set tw.novascreen.tv SYSTEM_ALERT_WINDOW allow` from a computer.
+- **Remote:** left / right changes slides; Back opens a menu (reload, change host, exit).
+- **Build it yourself:** open `android/` in Android Studio, or run `gradle assembleRelease` there (needs your own signing key; see `android/app/build.gradle`).
+
 ### Casting (WiFi / AirPlay)
 
 - **Share a computer screen:** in the console's "Cast" tab, choose a screen → "Share computer screen". Browsers require HTTPS for this, so follow the on-screen link to `https://HOST_IP:8443/admin` and sign in again. The first time, get past the certificate warning with "Advanced → Proceed" (the host signs its own certificate, for local use only).
@@ -361,6 +370,7 @@ NovaScreen/
 ├── casting.js / airplay.js / cert.js  Server modules: casting, AirPlay, HTTPS certificate
 ├── start-windows.bat      Windows startup file (with lock watchdog)
 ├── start-mac.command      macOS startup file (with lock watchdog)
+├── android/              TV app source (the built APK is in public/)
 ├── public/
 │   ├── display.html       Screen player
 │   ├── admin.html         Publishing console (includes the Guide)

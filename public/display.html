@@ -315,6 +315,7 @@
   });
   document.addEventListener('fullscreenchange', () => { hint.style.opacity = document.fullscreenElement ? 0 : 1; });
   setTimeout(() => (hint.style.opacity = 0), 6000);
+  if (/NovaScreenTV/.test(navigator.userAgent)) hint.remove(); // 電視 App 本來就是全螢幕
 
   let idleT;
   function wake() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 2500); }

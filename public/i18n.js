@@ -17,6 +17,15 @@
 
   // 'zh-TW 原字串': ['简体中文', 'English', '日本語', '한국어']
   const D = {
+    "Android 電視 App": ["Android 电视 App", "Android TV app", "Android TV アプリ", "Android TV 앱"],
+    "Android 電視或電視盒（Android 6 以上）可以安裝 App：自動尋找主機、全螢幕播放、開機自動打開。": ["Android 电视或电视盒（Android 6 以上）可以安装 App：自动查找主机、全屏播放、开机自动打开。", "Install the app on an Android TV or TV box (Android 6 or later): it finds the host, plays full-screen and opens when the TV starts.", "Android TV や TV ボックス（Android 6 以降）にアプリを入れると、ホストの自動検索、全画面再生、起動時の自動表示ができます。", "Android TV 또는 TV 박스(Android 6 이상)에 앱을 설치하면 호스트 자동 검색, 전체 화면 재생, 부팅 시 자동 실행이 됩니다."],
+    "App 下載網址": ["App 下载网址", "App download address", "アプリのダウンロード URL", "앱 다운로드 주소"],
+    "下載": ["下载", "Download", "ダウンロード", "다운로드"],
+    "在電視的瀏覽器輸入上方網址下載；電視沒有瀏覽器時，用手機或電腦下載後以 USB 隨身碟安裝。": ["在电视的浏览器输入上方网址下载；电视没有浏览器时，用手机或电脑下载后以 U 盘安装。", "Open the address above in the TV’s browser. If the TV has none, download it on a phone or computer and install it from a USB drive.", "テレビのブラウザで上の URL を開きます。ブラウザがない場合は、スマートフォンや PC でダウンロードし、USB メモリからインストールします。", "TV 브라우저에서 위 주소를 엽니다. 브라우저가 없으면 휴대폰이나 컴퓨터로 내려받아 USB 드라이브로 설치하세요."],
+    "安裝": ["安装", "Install", "インストール", "설치"],
+    "出現「不明來源」提示時，允許該程式安裝，再打開 NovaScreen。": ["出现「未知来源」提示时，允许该程序安装，再打开 NovaScreen。", "If an “unknown sources” prompt appears, allow the installation, then open NovaScreen.", "「提供元不明のアプリ」と表示されたら許可し、NovaScreen を開きます。", "\"출처를 알 수 없는 앱\" 안내가 나오면 허용한 뒤 NovaScreen을 여세요."],
+    "選擇主機並配對": ["选择主机并配对", "Choose the host and pair", "ホストを選んでペアリング", "호스트 선택 및 페어링"],
+    "App 會列出找到的主機，選擇後在後台輸入電視上的 6 碼配對碼。": ["App 会列出找到的主机，选择后在后台输入电视上的 6 位配对码。", "The app lists the hosts it finds. Choose yours, then enter the TV’s 6-digit code in the console.", "見つかったホストが表示されます。選択後、テレビに表示された 6 桁のコードを管理画面で入力します。", "앱이 찾은 호스트가 표시됩니다. 선택한 뒤 TV에 표시된 6자리 코드를 관리 화면에 입력하세요."],
     "投影到大屏": ["投影到大屏", "Casting to a screen", "画面への投影", "화면으로 전송하기"],
     "電腦螢幕：到「投影」分頁選擇大屏，按「分享電腦螢幕」。": ["电脑屏幕：到「投影」标签页选择大屏，按「分享电脑屏幕」。", "Computer screen: open the “Cast” tab, choose a screen and press “Share computer screen”.", "PC の画面：「投影」タブで画面を選び、「PC の画面を共有」を押します。", "컴퓨터 화면: \"화면 전송\" 탭에서 화면을 선택하고 \"컴퓨터 화면 공유\"를 누르세요."],
     "照片與影片：電腦、手機、平板都可以，按「投影照片 / 影片」。": ["照片与视频：电脑、手机、平板都可以，按「投影照片 / 视频」。", "Photos and videos: from a computer, phone or tablet, press “Cast a photo / video”.", "写真と動画：PC・スマートフォン・タブレットから「写真 / 動画を投影」を押します。", "사진과 동영상: 컴퓨터, 휴대폰, 태블릿에서 \"사진 / 동영상 전송\"을 누르세요."],

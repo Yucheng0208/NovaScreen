@@ -235,6 +235,15 @@ PPT / PPTX / Keynote 프레젠테이션을 직접 업로드할 때만 필요합�
 - 관리 화면에 로그인한 브라우저에서는 페어링 없이 재생 URL을 미리 볼 수 있습니다.
 - **이전 버전에서 업데이트할 때:** 호스트 자체의 재생 창을 제외한 기존 화면에는 모두 코드가 표시되므로 각각 한 번씩 페어링해야 합니다.
 
+### Android TV 앱
+
+- **지원 기기:** Android TV, TV 박스(Android 6 이상, Android System WebView 105 이상. 너무 오래되면 앱이 안내함). Samsung(Tizen), LG(webOS), Apple TV는 지원하지 않습니다.
+- **설치:** TV 브라우저에서 `http://호스트IP:8080/tv`를 열거나, 휴대폰 / 컴퓨터로 내려받아 USB로 설치하세요. "출처를 알 수 없는 앱"은 허용하세요.
+- **사용:** 앱이 호스트를 자동으로 찾습니다(IP 직접 입력도 가능). 선택한 뒤 평소처럼 6자리 코드로 페어링하세요. 호스트 IP가 바뀌어도 자동으로 다시 찾으며 재페어링이 필요 없습니다. 호스트가 꺼져 있어도 TV를 다시 켜서 저장된 콘텐츠를 재생할 수 있습니다.
+- **부팅 시 자동 실행:** Android 10 이상은 "다른 앱 위에 표시" 권한이 필요합니다. 설정 화면이 없으면 컴퓨터에서 `adb shell appops set tw.novascreen.tv SYSTEM_ALERT_WINDOW allow`를 실행하세요.
+- **리모컨:** 좌 / 우로 페이지 이동, 뒤로 버튼으로 메뉴(새로고침, 호스트 변경, 종료).
+- **직접 빌드:** Android Studio에서 `android/`를 열거나 그 안에서 `gradle assembleRelease`를 실행하세요(서명 키 필요, `android/app/build.gradle` 참조).
+
 ### 화면 전송 (WiFi / AirPlay)
 
 - **컴퓨터 화면 공유:** 관리 화면의 "화면 전송" 탭에서 화면을 선택하고 "컴퓨터 화면 공유"를 누르세요. 브라우저 규정상 HTTPS가 필요하므로 안내된 `https://호스트IP:8443/admin`을 열어 다시 로그인하세요. 처음 나타나는 인증서 경고는 "고급 → 이동"을 누르면 됩니다(인증서는 호스트가 자체 서명하며 로컬 네트워크에서만 사용).
@@ -361,6 +370,7 @@ NovaScreen/
 ├── casting.js / airplay.js / cert.js  서버 모듈: 화면 전송, AirPlay, HTTPS 인증서
 ├── start-windows.bat      Windows 실행 파일(잠금 감시 포함)
 ├── start-mac.command      macOS 실행 파일(잠금 감시 포함)
+├── android/              TV 앱 소스(빌드된 APK는 public/)
 ├── public/
 │   ├── display.html       화면 재생 단말
 │   ├── admin.html         게시용 관리 화면(시스템 안내 포함)

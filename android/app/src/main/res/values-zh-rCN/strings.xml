@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">连接到 NovaScreen</string>
+    <string name="searching">正在查找同一个网络里的主机…</string>
+    <string name="choose">请选择主机：</string>
+    <string name="not_found">找不到主机。请确认主机已启动，而且电视和主机在同一个网络。</string>
+    <string name="search_again">重新查找</string>
+    <string name="manual">或直接输入主机地址：</string>
+    <string name="connect">连接</string>
+    <string name="connecting">正在连接到主机…</string>
+    <string name="unreachable">这个地址连不到 NovaScreen 主机。</string>
+    <string name="bad_address">地址格式不正确，例如：192.168.1.50</string>
+    <string name="autostart">电视开机后自动打开</string>
+    <string name="overlay_note">这台电视需要「显示在其他应用上层」权限，开机后才能自动打开。</string>
+    <string name="overlay_grant">前往授权</string>
+    <string name="overlay_adb">这台电视没有这个设置页面，请在电脑执行：</string>
+    <string name="old_title">Android System WebView 版本太旧</string>
+    <string name="old_text">这台电视是第 %1$d 版，需要第 %2$d 版以上。请到 Play 商店更新「Android System WebView」，再重新打开 NovaScreen。</string>
+    <string name="old_update">打开 Play 商店</string>
+    <string name="old_continue">仍要继续</string>
+    <string name="menu_resume">继续播放</string>
+    <string name="menu_reload">重新加载</string>
+    <string name="menu_host">更换主机 / 设置</string>
+    <string name="menu_exit">退出</string>
+</resources>

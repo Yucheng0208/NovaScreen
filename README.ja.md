@@ -235,6 +235,15 @@ PPT / PPTX / Keynote のプレゼンテーションを直接アップロード�
 - 管理画面にログイン済みのブラウザでは、ペアリングなしで再生 URL をプレビューできます。
 - **旧バージョンからの更新時：** ホスト自身の再生ウィンドウを除き、既存の画面にはコードが表示されるため、それぞれ一度ペアリングしてください。
 
+### Android TV アプリ
+
+- **対応機器：** Android TV・TV ボックス（Android 6 以降、Android System WebView 105 以降。古い場合はアプリが案内します）。Samsung（Tizen）、LG（webOS）、Apple TV には対応していません。
+- **インストール：** テレビのブラウザで `http://ホストIP:8080/tv` を開くか、スマートフォン / PC でダウンロードして USB からインストールします。「提供元不明のアプリ」は許可してください。
+- **使い方：** アプリがホストを自動で探します（IP の手入力も可能）。選択後、通常どおり 6 桁のコードでペアリングします。ホストの IP が変わっても自動で見つけ直し、再ペアリングは不要です。ホストが停止中でも、テレビを再起動して保存済みの内容を再生できます。
+- **起動時の自動表示：** Android 10 以降は「他のアプリの上に重ねて表示」の許可が必要です。設定画面がない場合は PC で `adb shell appops set tw.novascreen.tv SYSTEM_ALERT_WINDOW allow` を実行します。
+- **リモコン：** 左 / 右でページ切り替え、戻るでメニュー（再読み込み、ホスト変更、終了）。
+- **自分でビルド：** Android Studio で `android/` を開くか、その中で `gradle assembleRelease` を実行します（署名鍵が必要です。`android/app/build.gradle` を参照）。
+
 ### 投影（WiFi / AirPlay）
 
 - **PC の画面を共有：** 管理画面の「投影」タブで画面を選び、「PC の画面を共有」を押します。ブラウザの仕様で HTTPS が必要なため、表示される `https://ホストIP:8443/admin` を開いてもう一度ログインしてください。初回の証明書警告は「詳細設定 → アクセスする」で進みます（証明書はホストが自己署名し、LAN 内だけで使います）。
@@ -361,6 +370,7 @@ NovaScreen/
 ├── casting.js / airplay.js / cert.js  サーバーモジュール：投影、AirPlay、HTTPS 証明書
 ├── start-windows.bat      Windows 用起動ファイル（ロック監視付き）
 ├── start-mac.command      macOS 用起動ファイル（ロック監視付き）
+├── android/              TV アプリのソース（ビルド済み APK は public/）
 ├── public/
 │   ├── display.html       画面の再生ページ
 │   ├── admin.html         配信用の管理画面（システム説明を含む）

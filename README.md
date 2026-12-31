@@ -233,6 +233,15 @@ NovaScreen 由兩個角色組成：
 - 已登入後台的瀏覽器可以直接打開播放網址預覽，不用配對。
 - **從舊版更新時：** 除了主機自己的播放視窗，現有的大屏都會顯示配對碼，需要各配對一次。
 
+### Android 電視 App
+
+- **適用：** Android 電視、電視盒（Android 6 以上，「Android System WebView」需 105 版以上；太舊時 App 會提示更新）。不適用 Samsung（Tizen）、LG（webOS）、Apple TV。
+- **安裝：** 在電視的瀏覽器打開 `http://主機IP:8080/tv` 下載，或用手機 / 電腦下載後以 USB 安裝；出現「不明來源」時請允許。
+- **使用：** App 會自動尋找主機（也可以手動輸入 IP），選擇後照常用 6 碼配對。主機的 IP 變了會自動找回來，不用重新配對；主機關機時，電視重開也能播放已存的內容。
+- **開機自動打開：** Android 10 以上要授權「顯示在其他應用程式上層」。電視沒有這個設定畫面時，用電腦執行 `adb shell appops set tw.novascreen.tv SYSTEM_ALERT_WINDOW allow`。
+- **遙控器：** 左 / 右鍵換頁；返回鍵打開選單（重新載入、更換主機、離開）。
+- **自行編譯：** 用 Android Studio 打開 `android/`，或在裡面執行 `gradle assembleRelease`（需要自己的簽章金鑰，說明在 `android/app/build.gradle`）。
+
 ### 投影（WiFi / AirPlay）
 
 - **分享電腦螢幕：** 後台「投影」分頁選擇大屏 →「分享電腦螢幕」。瀏覽器規定要用 HTTPS，請依畫面提示打開 `https://主機IP:8443/admin` 再登入一次；第一次的憑證警告按「進階 → 繼續前往」（憑證由主機自己簽發，只用在區域網路）。
@@ -359,6 +368,7 @@ NovaScreen/
 ├── casting.js / airplay.js / cert.js  伺服器模組：投影連線、AirPlay、HTTPS 憑證
 ├── start-windows.bat      Windows 啟動檔（含鎖定守護）
 ├── start-mac.command      macOS 啟動檔（含鎖定守護）
+├── android/              電視 App 原始碼（編譯好的 APK 在 public/）
 ├── public/
 │   ├── display.html       大屏播放端
 │   ├── admin.html         發佈後台（含系統說明）
