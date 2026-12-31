@@ -65,6 +65,9 @@ public class MainActivity extends Activity {
     private final Runnable retry = new Runnable() {
         @Override public void run() { if (web != null) web.loadUrl(base + "/"); }
     };
+    private final Runnable restart = new Runnable() {
+        @Override public void run() { if (web == null) play(); }
+    };
     private final Runnable watch = new Runnable() {
         @Override public void run() { watchHost(); }
     };
@@ -114,6 +117,7 @@ public class MainActivity extends Activity {
         oldWebView = false;
         ui.removeCallbacks(retry);
         ui.removeCallbacks(watch);
+        ui.removeCallbacks(restart);
         root.removeAllViews();
         if (web != null) { web.destroy(); web = null; }
     }
@@ -193,7 +197,9 @@ public class MainActivity extends Activity {
         @Override
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
             if (v == web) {
-                ui.post(new Runnable() { @Override public void run() { if (!isFinishing()) play(); } });
+                reset();
+                ui.removeCallbacks(restart);
+                ui.postDelayed(restart, 3000); // 稍等再重建，避免連續當掉時一直空轉
             }
             return true;
         }
@@ -284,6 +290,12 @@ public class MainActivity extends Activity {
         b.setText(s);
         b.setAllCaps(false);
         b.setTextSize(18);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundResource(R.drawable.button);
+        b.setPadding(dp(20), dp(10), dp(20), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(6), 0, dp(6));
+        b.setLayoutParams(lp);
         b.setOnClickListener(l);
         return b;
     }
