@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private WebView web;
     private volatile String base = "";   // 目前的主機網址；shouldInterceptRequest 在背景執行緒讀取
-    private String restoreKey;           // 主機換 IP 後，要帶過去的配對金鑰
+    private volatile String restoreKey;  // 主機換 IP 後，要帶過去的配對金鑰
     private boolean oldWebView, ignoreOldWebView;
     private int lost;
     private int generation;              // 換畫面後，讓舊的背景工作結果作廢
@@ -167,7 +167,7 @@ public class MainActivity extends Activity {
         public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
             if (!"GET".equals(r.getMethod()) || u.getPath() == null || !Shell.handles(u.getPath()) || !onHost(u)) return null;
-            return shell.load(base, u.getPath());
+            return shell.load(base, u.getPath(), r.isForMainFrame() ? restoreKey : null);
         }
 
         // 播放畫面不會離開主機；輪播裡的網頁在 iframe 裡，不受影響
@@ -183,14 +183,6 @@ public class MainActivity extends Activity {
                     + getString(R.string.connecting) + "<br><small style='opacity:.6'>" + base + "</small></body>", "text/html", "utf-8", null);
             ui.removeCallbacks(retry);
             ui.postDelayed(retry, RETRY_MS);
-        }
-
-        @Override
-        public void onPageFinished(WebView v, String url) {
-            if (v != web || restoreKey == null || !onHost(Uri.parse(url))) return;
-            String k = restoreKey;
-            restoreKey = null;
-            v.evaluateJavascript("localStorage.setItem('signage-screen-key','" + k + "');location.reload()", null);
         }
 
         // 網頁程序當掉（電視記憶體不足）：重新建立，不要停在黑畫面
@@ -214,7 +206,9 @@ public class MainActivity extends Activity {
             w.evaluateJavascript("localStorage.getItem('signage-screen-key')", new ValueCallback<String>() {
                 @Override public void onReceiveValue(String v) {
                     Matcher m = KEY.matcher(String.valueOf(v));
-                    if (gen == generation && m.matches()) prefs.edit().putString("key", m.group(1)).apply();
+                    if (gen != generation || !m.matches()) return;
+                    restoreKey = null; // 網頁已經有金鑰了
+                    prefs.edit().putString("key", m.group(1)).apply();
                 }
             });
         }

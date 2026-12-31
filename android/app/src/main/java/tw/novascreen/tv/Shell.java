@@ -25,8 +25,11 @@ final class Shell {
 
     static boolean handles(String path) { return FILES.contains(path); }
 
-    /** 先向主機拿最新的，拿不到才用存起來的；兩邊都沒有就回傳 null。 */
-    WebResourceResponse load(String base, String path) {
+    /**
+     * 先向主機拿最新的，拿不到才用存起來的；兩邊都沒有就回傳 null。
+     * key 是要帶進新網址的配對金鑰（十六進位），必須比網頁的程式先執行，否則網頁會先去要新的配對碼。
+     */
+    WebResourceResponse load(String base, String path, String key) {
         File f = new File(dir, "shell" + path.replace('/', '_'));
         File t = new File(dir, f.getName() + ".type");
         try {
@@ -37,14 +40,20 @@ final class Shell {
             } catch (IOException ignored) {
                 // 空間不足也要能播放
             }
-            return respond(r.type, r.body);
+            return respond(r.type, withKey(r.body, key));
         } catch (IOException offline) {
             try {
-                return respond(new String(read(t), "UTF-8"), read(f));
+                return respond(new String(read(t), "UTF-8"), withKey(read(f), key));
             } catch (IOException none) {
                 return null;
             }
         }
+    }
+
+    private static byte[] withKey(byte[] html, String key) throws IOException {
+        if (key == null) return html;
+        String set = "<head><script>localStorage.setItem('signage-screen-key','" + key + "')</script>";
+        return new String(html, "UTF-8").replace("<head>", set).getBytes("UTF-8");
     }
 
     void clear() {
